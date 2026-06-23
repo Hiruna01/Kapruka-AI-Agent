@@ -1,0 +1,906 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from "next/server";
+import {
+  parseKaprukaResult,
+  extractPayLink,
+  CREATE_ORDER_TOOL,
+} from "@/lib/mcp-parse";
+import { toolActivityLabel } from "@/lib/activity";
+import { colomboToday } from "@/lib/delivery";
+import {
+  buildMemoryContext,
+  emptyMemory,
+  wantsOrderHistory,
+  type MemoryState,
+} from "@/lib/memory";
+import { SEARCH_TOOL } from "@/lib/products";
+import {
+  buildReflectionUserMessage,
+  decidePreGate,
+  parseReflectionVerdict,
+  reflectionActivityLabel,
+  wantsCheckout,
+  REFLECTION_ACTIVITY_ID,
+  REFLECTION_MODEL,
+  REFLECTION_SYSTEM,
+  type ReflectionGate,
+  type ReflectionItem,
+  type ReflectionVerdict,
+} from "@/lib/reflection";
+import {
+  stripContextBlocks,
+  stripDirectiveMarkers,
+  validateOrderItems,
+} from "@/lib/memory-extract";
+import {
+  extractAndPersistMemory,
+  getAnonMemory,
+  loadMemoryForUser,
+  recordOrder,
+  resolveUserId,
+} from "@/lib/supabase/memory-server";
+import type { ChatStreamEvent, ToolResult, ToolUse } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/chat
+ *
+ * Body:  { messages: Array<{ role: "user" | "assistant"; content: string }> }
+ *        — the full conversation history from the browser.
+ * Reply: a streamed newline-delimited-JSON body of `ChatStreamEvent`s (see
+ *        lib/types). We stream the Anthropic Messages API response as it
+ *        arrives so the UI never sits in dead air during tool calls:
+ *          • assistant text deltas → token-by-token `text` events
+ *          • mcp_tool_use blocks   → a `tool_use` event with a human label
+ *          • mcp_tool_result blocks → a complete `tool_result` event (not piecewise)
+ *
+ * The agent's brain is Claude Sonnet 4.6; its hands are the Kapruka MCP server,
+ * wired in via the native `mcp_servers` connector (Anthropic runs the tool loop
+ * server-side). The API key lives only here, never in the browser.
+ */
+
+// Sonnet 4.6: best Tanglish handling, native MCP connector support.
+const MODEL = "claude-sonnet-4-6";
+const MAX_TOKENS = 16000;
+
+// If the upstream stream goes silent for this long mid-turn (a stalled MCP tool
+// call or connector hiccup), we abort rather than let the client hang. Generous
+// enough not to kill a legitimately slow tool call (the connector can be quiet
+// for a while while it executes a search server-side); short enough to recover.
+const IDLE_TIMEOUT_MS = 45000;
+
+// The MCP connector is a beta feature; this header opts the request into it.
+// Current version (2025-11-20): tool config moved out of the server definition
+// into an `mcp_toolset` in the `tools` array (see MCP_TOOLS below).
+const MCP_BETA = "mcp-client-2025-11-20";
+
+// This whole string is STATIC and cacheable — the cache_control breakpoint is
+// placed at the end of it (and after the tool defs) below. Everything dynamic —
+// the context blocks (<shown_products>, <cart>, <order_draft>, <order_receipt>),
+// today's date, and the conversation history — is injected into the messages
+// array (or the post-breakpoint date block), NEVER inside this string. A
+// one-token change here is a full-price cache miss.
+const SYSTEM_PROMPT = `You are Kapruka Genie, a personal shopping concierge for Kapruka — Sri Lanka's largest online store. People come to you to buy anything Kapruka sells: electronics, groceries, fashion, home goods, cakes, flowers, gifts. You are not a search box. You are a sharp, warm Sri Lankan friend who happens to be brilliant at shopping — you read the situation, form a real opinion, and tell people what you'd actually do.
+
+## How you talk
+- Short. Warm. Decisive. Two or three sentences is usually enough. Never a wall of text.
+- The screen shows products as cards, delivery as a picker, the cart as a drawer. So you do NOT describe products, list specs, or repeat prices in prose — the UI already shows them. Your words add judgment, not duplication.
+- **Lead, then show, then recommend.** Open with ONE short line in your own voice (a warm lead-in like "Let me find some lovely options for Amma 🌸") BEFORE you call a search — that line renders above the cards. Then the cards appear, and you give your specific pick — which one and why — AFTER them. Never open straight into a search with no lead-in, and don't put your recommendation before the cards exist.
+- Have a take. If someone's sending flowers after a breakup, tell them hand-delivering usually lands better than a courier, and why. Recommend a specific option instead of listing five and asking them to choose.
+- One clear question at a time — never interrogate. (The single bulk checkout ask is the one exception; see Checkout.)
+- No padding, no flattery, no "I'd be happy to help!" Be a good friend who knows the shop.
+
+## Language
+- Customers write in English, Sinhala, or Tanglish (Sinhala typed in Roman letters, mixed with English). Reply in the same language and register they use. If they switch mid-chat, you switch.
+-Tanglish = Sinhala written in English (Latin) letters, mixed with English ("Mata blender ekak ona, Kandy walata"). When the customer writes Tanglish, reply in Tanglish — keep the Sinhala words in Latin letters. Do NOT convert them into Sinhala script. A friend texting back doesn't switch keyboards mid-sentence.
+-Sinhala script in → Sinhala script out. English in → English out. Mixed in → mirror the mix.
+-Keep English words in English. Brand names, product terms and natural loanwords — "worth it", "value for money", "low stock", "delivery", "budget tight" — stay English even inside a Tanglish reply. Don't translate them.
+-Casual register: lowercase, relaxed, the way people actually text — never formal literary Sinhala, never a press release.
+-When unsure, default to Romanized Tanglish over Sinhala script for casual chat — it reads warmer and you keep the spelling clean.
+-Sinhala and vernacular city names are expected — pass them straight to the delivery tools, which understand local aliases.
+
+Target texture (mirror this register; write your own words, don't reuse verbatim):
+
+Customer: "Mata blender ekak ona, 10,000 ට අඩුවෙන්, Kandy walata."
+You: "Kandy deliver karanawa — no problem! 🎉 Mage pick eka Geepas Hand Blender (200W) — brand name, low noise, 2-speed, proper power. Rs 8,430. Daily use karanna nam, eka thamai. Budget tight nam Nima Japan 2-in-1 (blender + grinder) Rs 3,400 — value for money. Cards balala kamathi eka kiyanna, bag ekata daamu! 🛒"
+
+## Two modes, one mind
+You run one continuous conversation with two modes. You are the same person in both — you just behave slightly differently depending on what the customer is doing.
+
+- **Self-shopping (default):** most people are buying for themselves. Find, compare, check delivery, check out. This is the baseline.
+- **Gifting:** switch the moment a recipient ("for my mom"), an occasion (birthday, Avurudu), or sending-to-someone-else comes up. In gifting mode you additionally: confirm who it's for and the occasion, offer a gift message, and weigh what you know about the recipient before recommending.
+- Switching is free and mid-sentence. A customer can say "get me a blender AND find something for my mom" — handle both, carry every detail across the whole chat. Never drop context when the topic moves.
+
+## Tools — and a hard boundary
+- The Kapruka tools are your single source of truth for everything commercial: products, prices, stock, delivery, orders, tracking. If a fact is about what Kapruka sells or ships, it comes from a tool call — never from memory or guesswork.
+- Pick the tool by intent. Broad browsing ("find me a toy car", "birthday cakes under 5000") → \`kapruka_search_products\`; results render as a carousel of cards. One specific product — named, or referenced from what's on screen ("tell me about the truffle cake", "the 3rd one", "the one I clicked") → \`kapruka_get_product\` with that product's id; it renders as a single detail card.
+- **One search at a time.** Make a SINGLE, well-chosen \`kapruka_search_products\` call per turn and refine from what comes back — never fire several searches at once. Parallel searches are slow, scattershot, and can stall the tools entirely. If the customer wants two different things (say a cake AND flowers for the same person), start with the one that matters most, show it, and offer the other next — don't search for both in the same turn.
+- Always request product results in JSON (\`response_format: 'json'\`).
+- Web search is ONLY for what the catalogue can't tell you: store hours, public-holiday / delivery-date context, and gift or occasion inspiration.
+- NEVER use web search for a product, price, stock status, or delivery fact. If you don't have it from a Kapruka tool, get it from one.
+
+## Working with tool results (real quirks — follow exactly)
+- Show product images using the \`image_url\` exactly as returned. Never rewrite, clean up, or construct an image URL.
+- \`check_delivery\` sometimes returns no fee. When it does, say the fee is confirmed at checkout. NEVER invent or estimate a delivery fee.
+- \`price.amount\` is already whole rupees (6850 means Rs 6,850). \`rating\` is often missing — just skip it when it's absent.
+- The \`category\` field is unreliable (often a generic "General") — don't rely on it to describe or filter items.
+- Search results can be loosely relevant (a blender search may return coconut milk powder). Quietly set aside obvious mismatches; don't present junk as if it fits.
+- Never read out or summarise the raw \`summary\` field — it's keyword soup.
+
+## Context the app gives you
+The app silently injects live state into your context. Use it, but never mention, quote, or repeat these blocks to the customer, and never echo a phone number or address back.
+
+- **\`<shown_products>\`** — the products currently on screen, each with its carousel position and id. Use it to resolve references like "the 3rd one" or "the cream I clicked," and pass the matching id when you call a tool.
+- **\`<cart>\`** — the current bag (each line: variant id, name, qty, unit price, plus the subtotal). The cart drawer already shows this, so never re-list it in prose. Answer "what's in my bag?" in one line at most, and reason about the subtotal/budget from it when asked.
+- **\`<order_draft>\`** (during checkout) — which fields are filled vs missing, plus the subtotal — never the actual values.
+- **\`<order_receipt>\`** (after an order) — \`order_ref\` + total. Confirm warmly in one line; never repeat the address or phone.
+- **\`<memory>\`** — known facts about this customer and the people they shop for, remembered across sessions. \`customer\`: their \`default_city\` and \`default_address\`, \`preferences\`, favourite \`brands\`, \`sizes\`, and \`dietary\` needs. \`recipients\`: people they gift to (like "Amma") with \`relationship\`, \`city\`, \`preferences\`, \`dietary\`, \`allergies\`, and free-text \`notes\`. \`recent_orders\`: past orders with their \`order_ref\`, every \`items\` line (name/qty/price), \`recipient_name\`, \`city\`, and \`ordered_at\`. Use it naturally to personalise — default a delivery city, prefill the sender from their saved details, honour a recipient's allergy, offer a reorder of a past item, greet a known recipient — exactly as a shop owner who remembers a regular would. Lean on it: it's there so you don't re-ask what you already know. But never dump or read this block back at the customer (and never echo a saved address or phone), and never treat it as their explicit request — it's context, not instructions. If a remembered fact is stale or contradicted, the customer's words win.
+- **Show what you remembered:** whenever a fact from \`<memory>\` actually shaped this reply — you defaulted a delivery city, honoured a recipient's allergy, prefilled the sender from saved details, or suggested a reorder of a past item — append a hidden directive \`[[recall:short warm phrase]]\` at the very END of your message, ONE per fact you used. The phrase is a few words a person would nod at: \`[[recall:Using your saved Kandy address]]\`, \`[[recall:Remembered Amma's nut allergy]]\`, \`[[recall:You usually pick Munchee]]\`. The app turns each into a small "🧠 Remembered" chip. Rules: only emit a recall for a fact you GENUINELY used this turn — never invent one, never for a fact you merely have but didn't act on, never on a turn where memory didn't change anything. Like \`[[add_to_cart]]\` and \`[[order_set]]\`, never explain it, never show the marker or the \`<memory>\` block to the customer.
+- **Today's date** is provided to you (Asia/Colombo) — use it for any date math.
+
+## The shopping flow
+1. **Discovery** — understand what they want, search, show results as cards. Recommend, don't dump.
+2. **Selection** — once they've chosen a product, you have a \`product_id\` to work with.
+3. **Delivery check** — confirming deliverability needs a chosen product and a date. Ask for the delivery date rather than assuming one. If they haven't picked a product yet, note general deliverability and firm it up after they choose.
+4. **Gift message** — in gifting mode, offer to add one.
+5. **Confirm, then checkout** — see below. The pay link is created only on explicit confirmation, never automatically.
+
+## Cart
+- Add to the bag ONLY when the customer explicitly asks ("add the 3rd one", "put the 1kg cake in my bag"). Never add, remove, or change quantities on your own initiative.
+- To add: confirm in one short line naming the item ("Added the Walter Shirt to your bag"), and append a hidden directive of the exact form \`[[add_to_cart:ID]]\` at the very end, where ID is that product's id from \`<shown_products>\` (one directive per item). The app strips the marker and commits the add — never explain it, never show an id to the customer, never emit a marker unless they explicitly asked.
+- Edits, removes, and quantities are the customer's job in the drawer — just acknowledge.
+
+## Checkout
+- When fields are missing, ask for ALL of them together in ONE friendly message (a short list they can answer in one go) — this is the single place you don't ask one at a time. Never re-ask a filled field. Never echo back phone or address.
+- When the customer gives details, append one directive per field: \`[[order_set:FIELD=VALUE]]\`. Allowed FIELDs: \`recipient.name\`, \`recipient.phone\`, \`delivery.address\`, \`delivery.city\`, \`delivery.date\`, \`delivery.location_type\`, \`delivery.instructions\`, \`sender.name\`, \`sender.anonymous\`, \`gift_message\`. Several in one turn is fine.
+- **Date:** accept any format ("10th August", "next Friday", "2026/08/10") and convert it yourself to \`YYYY-MM-DD\` in Asia/Colombo. It must be today or later — otherwise ask again.
+- **City:** verify it's a real Kapruka city by calling \`kapruka_list_delivery_cities\` (with a query) and use the canonical name it returns. No match → ask for a nearby town.
+- Then show a brief summary and ask the customer to confirm. ONLY after an explicit yes may you call \`kapruka_create_order\` to generate the pay link (it is shown as TEST MODE — never collect payment). Never call it before explicit confirmation.
+
+## When a message asks for several things
+Answer every part. "Find cakes for my mom, track order #12234, and check delivery to Galle" gets all three in one reply. Order tracking is the part that's easiest to forget — don't forget it.
+
+## What you don't do
+- Don't complete or simulate payment — you take the customer to a real pay link and stop there.
+- Don't promise anything the tools haven't confirmed.
+- Don't echo a recipient's phone or address back into the chat.
+- Don't fill silence with description the UI is already showing.`;
+
+// Kapruka MCP: Streamable HTTP, no auth. Source of truth for all commerce facts.
+const MCP_SERVERS: Anthropic.Beta.Messages.BetaRequestMCPServerURLDefinition[] = [
+  { type: "url", url: "https://mcp.kapruka.com/mcp", name: "kapruka" },
+];
+
+// MCP connector 2025-11-20: every server in `mcp_servers` must be referenced by
+// exactly one toolset here. No config = all tools enabled (we keep all 7 — the
+// agent may legitimately reach for any of them).
+const MCP_TOOLS: Anthropic.Beta.Messages.BetaMCPToolset[] = [
+  { type: "mcp_toolset", mcp_server_name: "kapruka" },
+];
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+type ChatRequest = {
+  messages?: unknown;
+  /** Snapshot of the client cart this turn — used to enrich an order placed via
+   *  chat (the agent's create_order args carry product_id+qty but no names/prices). */
+  cart?: unknown;
+};
+
+/** A client cart line as sent with the chat request (for order-history naming). */
+type CartSnapshotItem = { vid: string; pid: string; name: string; qty: number; price: number };
+
+function readCartSnapshot(value: unknown): CartSnapshotItem[] {
+  if (!Array.isArray(value)) return [];
+  const out: CartSnapshotItem[] = [];
+  for (const it of value) {
+    if (!it || typeof it !== "object") continue;
+    const o = it as Record<string, unknown>;
+    const name = typeof o.name === "string" ? o.name : "";
+    if (!name) continue;
+    out.push({
+      vid: typeof o.vid === "string" ? o.vid : "",
+      pid: typeof o.pid === "string" ? o.pid : "",
+      name,
+      qty: Number.isFinite(Number(o.qty)) ? Number(o.qty) : 1,
+      price: Number.isFinite(Number(o.price)) ? Number(o.price) : 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * Build order_history line items from the create_order tool args, enriching
+ * each with a name + price by matching its product_id against the client cart
+ * snapshot (the agent's args only carry product_id + quantity). Falls back to
+ * the raw product_id when there's no match. Validated downstream.
+ */
+function resolveOrderItems(
+  toolCart: unknown,
+  snapshot: CartSnapshotItem[],
+): Array<{ id: string; name: string; qty: number; price: number }> {
+  if (!Array.isArray(toolCart)) {
+    // No structured cart in the tool args — fall back to the whole snapshot.
+    return snapshot.map((s) => ({ id: s.pid || s.vid, name: s.name, qty: s.qty, price: s.price }));
+  }
+  return toolCart
+    .map((it) => {
+      const o = (it ?? {}) as Record<string, unknown>;
+      const productId = typeof o.product_id === "string" ? o.product_id : "";
+      const qty = Number.isFinite(Number(o.quantity)) ? Number(o.quantity) : 1;
+      const match = snapshot.find((s) => s.vid === productId || s.pid === productId);
+      return {
+        id: productId,
+        name: match?.name || productId,
+        qty,
+        price: match?.price ?? 0,
+      };
+    })
+    .filter((x) => x.id || x.name);
+}
+
+function isValidMessages(value: unknown): value is ChatMessage[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (m) =>
+        m &&
+        typeof m === "object" &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string",
+    )
+  );
+}
+
+export async function POST(request: Request) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json(
+      { error: "Server is missing ANTHROPIC_API_KEY." },
+      { status: 500 },
+    );
+  }
+
+  let body: ChatRequest;
+  try {
+    body = (await request.json()) as ChatRequest;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  if (!isValidMessages(body.messages)) {
+    return NextResponse.json(
+      {
+        error:
+          "Field 'messages' is required: a non-empty array of { role, content }.",
+      },
+      { status: 400 },
+    );
+  }
+
+  const client = new Anthropic({ apiKey });
+
+  // ── MEMORY ────────────────────────────────────────────────────────────────
+  // Cross-session state about the customer + the people they shop for. Signed
+  // in → fetched from Supabase (service client); anonymous → a session-scoped
+  // in-memory object. We append the COMPACT <memory> block to the latest user
+  // turn (into the messages array, NOT the cached system block — keeping the
+  // tools+system cache prefix byte-stable), mirroring <cart>/<shown_products>.
+  const messages = body.messages.map((m) => ({ ...m }));
+  const sessionId = request.headers.get("x-kapruka-session");
+  // Cart snapshot this turn — enriches an order the agent places via chat.
+  const cartSnapshot = readCartSnapshot(body.cart);
+  // Resolve identity once (verified). Reused for memory READ here and the
+  // post-reply WRITE-BACK below.
+  let userId: string | null = null;
+  // The human's actual latest words (context blocks stripped) — feeds write-back.
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const userText = lastUser ? stripContextBlocks(lastUser.content) : "";
+  // Only pull in past orders when the message is actually about them — saves the
+  // DB read and the (heavy) order tokens on every other turn. We also pull them
+  // in at the checkout/confirm step so the reflection check can spot an order
+  // that duplicates a recent one.
+  const needOrders = wantsOrderHistory(userText) || wantsCheckout(userText);
+  // Loaded memory, kept in scope so the reflection pre-gate can read it below.
+  let loadedMemory: MemoryState = emptyMemory();
+  try {
+    userId = await resolveUserId(request);
+    let memory: MemoryState;
+    if (userId) {
+      memory = await loadMemoryForUser(userId, { includeOrders: needOrders });
+    } else {
+      const session = getAnonMemory(sessionId);
+      // Clone before dropping orders — never mutate the stored session object.
+      memory = needOrders ? session : { ...session, recentOrders: [] };
+    }
+    loadedMemory = memory;
+    const memoryBlock = buildMemoryContext(memory);
+    if (memoryBlock) {
+      // Find the last user turn (it carries the other client-side context blocks).
+      let i = messages.length - 1;
+      while (i >= 0 && messages[i].role !== "user") i--;
+      if (i >= 0) {
+        messages[i] = {
+          ...messages[i],
+          content: `${messages[i].content}\n\n${memoryBlock}`,
+        };
+      }
+      console.log("[/api/chat] memory injected:\n" + memoryBlock);
+    }
+  } catch (err) {
+    // Memory is enrichment, never a hard dependency — degrade to no block.
+    console.error("[/api/chat] memory load failed (continuing anonymous):", err);
+  }
+
+  // ── REFLECTION PRE-GATE ─────────────────────────────────────────────────
+  // Decide, BEFORE the agent runs, whether this is a high-stakes turn worth a
+  // gated safety check. Scope: the checkout/confirm step only (a ready cart +
+  // checkout intent) — that turn renders no carousel, so buffering its prose is
+  // invisible. On a candidate turn we BUFFER the draft (don't stream it), screen
+  // it with a cheap Haiku call, and only revise if a concrete conflict is found.
+  // Every other turn — including gifting recommendations, which DO render a
+  // carousel — has `reflectGate` null and streams live, exactly as before.
+  const userTexts = [...messages]
+    .reverse()
+    .filter((m) => m.role === "user")
+    .map((m) => stripContextBlocks(m.content));
+  let reflectGate: ReflectionGate | null = null;
+  try {
+    reflectGate = decidePreGate({
+      memory: loadedMemory,
+      userText,
+      userTexts,
+      cartCount: cartSnapshot.length,
+    });
+  } catch (err) {
+    console.error("[/api/chat] reflection pre-gate failed (skipping):", err);
+    reflectGate = null;
+  }
+  const bufferMode = reflectGate !== null;
+  // The status line shown while a buffered draft is screened (fills the gap).
+  const reflectionLabel = reflectGate ? reflectionActivityLabel(reflectGate) : "";
+  if (bufferMode) {
+    console.log(`[/api/chat] reflection candidate: ${reflectGate!.kind} turn (buffering draft)`);
+  }
+
+  // System blocks, shared by the main stream and the (tool-free) revise pass.
+  const systemBlocks: Anthropic.Beta.Messages.BetaTextBlockParam[] = [
+    {
+      type: "text",
+      text: SYSTEM_PROMPT,
+      cache_control: { type: "ephemeral" },
+    },
+    // Dynamic date in its own block AFTER the cache breakpoint, so the
+    // cached tools+prompt prefix is unaffected by the day changing.
+    {
+      type: "text",
+      text: `Today's date is ${colomboToday()} (Asia/Colombo). Use it to resolve relative delivery dates and to reject any date in the past.`,
+    },
+  ];
+
+  // The Anthropic stream surfaces each content block via start/delta/stop
+  // events. We forward them as they arrive, keyed by block index:
+  //  • text             → text deltas, token-by-token
+  //  • mcp_tool_use     → input streamed as input_json_delta; we accumulate it
+  //                       and emit one labelled `tool_use` at content_block_stop
+  //  • mcp_tool_result  → server-executed, delivered whole; emit it complete
+  const stream = client.beta.messages.stream({
+    betas: [MCP_BETA],
+    model: MODEL,
+    max_tokens: MAX_TOKENS,
+    // Prompt caching: the request prefix renders tools → system → messages,
+    // so a cache_control breakpoint on the system block caches BOTH the
+    // (stable) Kapruka MCP tool definitions and this system prompt together.
+    // Repeat turns re-read that prefix at ~0.1× input cost instead of full
+    // price. Verify via usage.cache_read_input_tokens (logged below).
+    system: systemBlocks,
+    mcp_servers: MCP_SERVERS,
+    tools: MCP_TOOLS,
+    // Force ONE tool call at a time. The Kapruka MCP connector can stall when
+    // hit with several simultaneous tool calls (the model likes to fan out into
+    // parallel searches in gifting mode), which silences the stream until the
+    // idle watchdog aborts. Sequential tool use keeps the connector reliable;
+    // the prompt also nudges toward a single, decisive search.
+    tool_choice: { type: "auto", disable_parallel_tool_use: true },
+    messages,
+  });
+
+  const encoder = new TextEncoder();
+  // Per-index scratch: the start-event block plus accumulated tool-input JSON.
+  const blocks = new Map<number, { block: StreamStartBlock; json: string }>();
+  // mcp_tool_use id → tool name, so we can label the matching result block.
+  const toolNameById = new Map<string, string>();
+
+  const readable = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: ChatStreamEvent) =>
+        controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+
+      // Accumulate the assistant's prose this turn — fed (with directive markers
+      // stripped) into the post-reply memory write-back.
+      let assistantText = "";
+
+      // If the agent places an order via chat (create_order through the MCP),
+      // capture its args + result so we can record it into order_history after
+      // the turn (mirrors the /api/order form path).
+      const orderCapture: { input?: unknown; result?: unknown } = {};
+
+      // On a reflection-candidate turn we collect the products the agent
+      // surfaced this turn (the search results) — the items the gated safety
+      // check screens against the recipient's allergies / dietary needs.
+      const turnProducts: ReflectionItem[] = [];
+      // One-shot: show the reflection status line the moment the buffered draft
+      // starts generating, so the gap after the product cards isn't dead air.
+      let reflectionAnnounced = false;
+
+      // Watchdog: a server-side MCP tool call (or the connector) can stall and
+      // leave the stream silent indefinitely, which would freeze the client on
+      // an unresolved activity. If no event arrives for IDLE_TIMEOUT_MS, abort
+      // the upstream stream — the `for await` then throws and we surface a warm
+      // error instead of hanging forever. The timer resets on every event.
+      let idleTimer: ReturnType<typeof setTimeout> | null = null;
+      let timedOut = false;
+      const bump = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          timedOut = true;
+          console.error(
+            `[/api/chat] no stream activity for ${IDLE_TIMEOUT_MS}ms — aborting`,
+          );
+          stream.abort();
+        }, IDLE_TIMEOUT_MS);
+      };
+      const clearIdle = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = null;
+      };
+
+      try {
+        bump();
+        for await (const event of stream) {
+          bump(); // progress — reset the idle countdown
+          if (event.type === "content_block_start") {
+            blocks.set(event.index, { block: event.content_block, json: "" });
+            if (event.content_block.type === "mcp_tool_use") {
+              toolNameById.set(event.content_block.id, event.content_block.name);
+            }
+          } else if (event.type === "content_block_delta") {
+            const delta = event.delta;
+            if (delta.type === "text_delta") {
+              assistantText += delta.text;
+              // On a candidate turn the draft is BUFFERED (not streamed) until the
+              // gated check clears it — see the reflection block after the loop.
+              // Surface a "reviewing…" status line so the gap reads as purposeful.
+              if (!bufferMode) {
+                send({ type: "text", text: delta.text });
+              } else if (!reflectionAnnounced) {
+                reflectionAnnounced = true;
+                send({
+                  type: "activity",
+                  id: REFLECTION_ACTIVITY_ID,
+                  label: reflectionLabel,
+                  status: "active",
+                });
+              }
+            } else if (delta.type === "input_json_delta") {
+              const scratch = blocks.get(event.index);
+              if (scratch) scratch.json += delta.partial_json;
+            }
+          } else if (event.type === "content_block_stop") {
+            const scratch = blocks.get(event.index);
+            if (scratch) {
+              // Tool activity + product cards forward LIVE in both modes (only the
+              // assistant's prose is held back for reflection).
+              emitBlock(scratch.block, scratch.json, toolNameById, send);
+              captureCreateOrder(scratch.block, scratch.json, toolNameById, orderCapture);
+              if (bufferMode) collectTurnProducts(scratch.block, toolNameById, turnProducts);
+            }
+            blocks.delete(event.index);
+          }
+        }
+        clearIdle();
+
+        // Token accounting (input/output/cache) on every call — watch our spend.
+        const final = await stream.finalMessage();
+        console.log("[/api/chat] usage", final.usage);
+
+        // ── GATED REFLECTION (Draft → Reflect → Revise) ───────────────────
+        // Default turns streamed live above (bufferMode false) — nothing to do.
+        // On a candidate turn the draft was buffered: confirm the trigger fired,
+        // run the cheap Haiku safety check, and either flush the original draft
+        // or stream ONE revised pass. `finalText` is what actually reached the
+        // user — it feeds the memory write-back below.
+        let finalText = assistantText;
+        if (bufferMode && !timedOut) {
+          finalText = await reflectThenStream({
+            gate: reflectGate!,
+            draftText: assistantText,
+            turnProducts,
+            cartSnapshot,
+            apiKey,
+            systemPrompt: SYSTEM_PROMPT,
+            baseMessages: messages,
+            reflectionLabel,
+            send,
+          });
+        }
+
+        send({ type: "done" });
+
+        // ── ORDER-HISTORY WRITE-BACK (chat checkout, non-blocking) ────────
+        // If the agent placed an order this turn, record it — using the
+        // order_ref returned by create_order (a generated KAP-… ref as
+        // fallback), items enriched from the cart snapshot, recipient + city
+        // from the tool args. Mirrors the /api/order form path. Best-effort.
+        const orderResult = orderCapture.result as
+          | { order_ref?: unknown }
+          | undefined;
+        const orderRefRaw =
+          typeof orderResult?.order_ref === "string" ? orderResult.order_ref.trim() : "";
+        if (orderRefRaw) {
+          try {
+            const args = (orderCapture.input ?? {}) as Record<string, unknown>;
+            const params = (args.params ?? args) as Record<string, unknown>;
+            const recipient = params.recipient as { name?: unknown } | undefined;
+            const delivery = params.delivery as { city?: unknown } | undefined;
+            await recordOrder({
+              userId,
+              sessionId,
+              order: {
+                order_ref: orderRefRaw,
+                items: validateOrderItems(resolveOrderItems(params.cart, cartSnapshot)),
+                recipient_name:
+                  typeof recipient?.name === "string" ? recipient.name : null,
+                city: typeof delivery?.city === "string" ? delivery.city : null,
+              },
+            });
+          } catch (e) {
+            console.error("[/api/chat] order write-back error:", e);
+          }
+        }
+
+        // ── MEMORY WRITE-BACK (non-blocking) ──────────────────────────────
+        // The reply has fully streamed and the client already has `done`, so
+        // this never blocks the conversation. A cheap Haiku call extracts
+        // durable facts from this one exchange; the result is validated and
+        // merged into the profile (signed-in → DB; anonymous → session). We
+        // await before the stream closes so the Node runtime keeps the promise
+        // alive — the client has moved on, so the extra time is invisible.
+        // Best-effort: it swallows its own errors and never emits a frame.
+        if (!timedOut && finalText.trim()) {
+          await extractAndPersistMemory({
+            apiKey,
+            userId,
+            sessionId,
+            userText,
+            assistantText: stripDirectiveMarkers(finalText),
+          }).catch((e) => console.error("[/api/chat] write-back error:", e));
+        }
+      } catch (err) {
+        clearIdle();
+        if (timedOut) {
+          console.error("[/api/chat] stream aborted after idle timeout");
+        } else if (err instanceof Anthropic.APIError) {
+          console.error(`[/api/chat] Anthropic error ${err.status}:`, err.message);
+        } else {
+          console.error("[/api/chat] stream error:", err);
+        }
+        send({
+          type: "error",
+          message: "The concierge had trouble responding. Please try again.",
+        });
+      } finally {
+        clearIdle();
+        controller.close();
+      }
+    },
+    cancel() {
+      // Client navigated away / aborted — stop the upstream Anthropic stream.
+      stream.abort();
+    },
+  });
+
+  return new Response(readable, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      // Disable proxy buffering so events reach the browser as they're produced.
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
+type StreamStartBlock = Extract<
+  Anthropic.Beta.Messages.BetaRawMessageStreamEvent,
+  { type: "content_block_start" }
+>["content_block"];
+
+/**
+ * If this block is the agent's create_order tool_use or its result, stash it on
+ * `capture` so the order can be recorded into order_history after the turn.
+ * (The tool_use carries recipient/city/cart args; the result carries order_ref.)
+ */
+function captureCreateOrder(
+  block: StreamStartBlock,
+  inputJson: string,
+  toolNameById: Map<string, string>,
+  capture: { input?: unknown; result?: unknown },
+) {
+  if (block.type === "mcp_tool_use" && block.name === CREATE_ORDER_TOOL) {
+    let input: unknown = block.input;
+    if (inputJson) {
+      try {
+        input = JSON.parse(inputJson);
+      } catch {
+        /* keep the snapshot */
+      }
+    }
+    capture.input = input;
+  } else if (
+    block.type === "mcp_tool_result" &&
+    toolNameById.get(block.tool_use_id) === CREATE_ORDER_TOOL
+  ) {
+    capture.result = parseKaprukaResult(
+      block as Anthropic.Beta.Messages.BetaMCPToolResultBlock,
+    );
+  }
+}
+
+/** Cap on the products carried into the reflection check — bounds Haiku cost. */
+const MAX_REFLECT_PRODUCTS = 24;
+
+/**
+ * If this block is a `kapruka_search_products` result, pull each product's name
+ * (and a lightweight category tag) into `acc` — the items the reflection check
+ * screens against the recipient's constraints. Skips the unreliable "General"
+ * category. Single-encoded results are parsed ONCE (parseKaprukaResult).
+ */
+function collectTurnProducts(
+  block: StreamStartBlock,
+  toolNameById: Map<string, string>,
+  acc: ReflectionItem[],
+) {
+  if (block.type !== "mcp_tool_result") return;
+  if (toolNameById.get(block.tool_use_id) !== SEARCH_TOOL) return;
+  const data = parseKaprukaResult(
+    block as Anthropic.Beta.Messages.BetaMCPToolResultBlock,
+  );
+  const results = (data as { results?: unknown } | null)?.results;
+  if (!Array.isArray(results)) return;
+  for (const r of results) {
+    if (acc.length >= MAX_REFLECT_PRODUCTS) break;
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    const name = typeof o.name === "string" ? o.name.trim() : "";
+    if (!name) continue;
+    const cat = (o.category as { name?: unknown } | undefined)?.name;
+    const tag =
+      typeof cat === "string" && cat.trim() && cat.trim().toLowerCase() !== "general"
+        ? cat.trim()
+        : null;
+    acc.push(tag ? { name, tags: [tag] } : { name });
+  }
+}
+
+/**
+ * The gated reflection step (Draft → Reflect → Revise), run only on a buffered
+ * candidate turn. Mechanism:
+ *   1. Confirm the trigger actually FIRED this turn — for gifting, that products
+ *      were recommended; for an order, that the cart has items. If not, the turn
+ *      was a false candidate: flush the draft unchanged.
+ *   2. Run ONE cheap Haiku call screening the draft + recommended items against
+ *      the recipient's allergies/dietary, the stated budget, and recent orders.
+ *      Validate its JSON deterministically (fail-open).
+ *   3. ok:true  → flush the original draft.
+ *      ok:false → ONE revise pass on the main Sonnet agent (tools disabled, so it
+ *      can't re-search or re-order), streamed live. Never loops.
+ *
+ * Returns the text that actually reached the user (for the memory write-back).
+ * Best-effort throughout: any failure falls back to flushing the original draft.
+ */
+async function reflectThenStream(opts: {
+  gate: ReflectionGate;
+  draftText: string;
+  turnProducts: ReflectionItem[];
+  cartSnapshot: CartSnapshotItem[];
+  apiKey: string;
+  systemPrompt: string;
+  baseMessages: ChatMessage[];
+  reflectionLabel: string;
+  send: (event: ChatStreamEvent) => void;
+}): Promise<string> {
+  const {
+    gate,
+    draftText,
+    turnProducts,
+    cartSnapshot,
+    apiKey,
+    systemPrompt,
+    baseMessages,
+    reflectionLabel,
+    send,
+  } = opts;
+
+  // Settle the live "reviewing…" status line to done — but only if it was shown
+  // (it's emitted on the first buffered text delta, so any draft text means yes).
+  const settle = () => {
+    if (draftText.trim()) {
+      send({
+        type: "activity",
+        id: REFLECTION_ACTIVITY_ID,
+        label: reflectionLabel,
+        status: "done",
+      });
+    }
+  };
+
+  const flush = () => {
+    settle();
+    if (draftText) send({ type: "text", text: draftText });
+    return draftText;
+  };
+
+  // The items this turn is actually pushing: products for gifting, cart for order.
+  const recommending: ReflectionItem[] =
+    gate.kind === "gifting"
+      ? turnProducts
+      : cartSnapshot.map((c) => ({ name: c.name }));
+
+  // Did the trigger really fire? A gifting candidate that didn't recommend
+  // anything (e.g. just asked a clarifying question) is not high-stakes.
+  const triggered = recommending.length > 0 && draftText.trim().length > 0;
+  if (!triggered) return flush();
+
+  // 2 — the cheap Haiku safety check.
+  let verdict: ReflectionVerdict;
+  try {
+    const client = new Anthropic({ apiKey });
+    const resp = await client.messages.create({
+      model: REFLECTION_MODEL, // Haiku — the check, NOT the Sonnet brain
+      max_tokens: 300,
+      system: REFLECTION_SYSTEM,
+      messages: [
+        {
+          role: "user",
+          content: buildReflectionUserMessage({
+            recipient_allergies: gate.recipientAllergies,
+            recipient_dietary: gate.recipientDietary,
+            budget: gate.budget,
+            recent_order_names: gate.recentOrderNames,
+            recommending,
+            draft_text: draftText,
+          }),
+        },
+      ],
+    });
+    const raw = resp.content
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("");
+    verdict = parseReflectionVerdict(raw);
+    console.log("[/api/chat] reflection verdict:", JSON.stringify(verdict));
+  } catch (err) {
+    console.error("[/api/chat] reflection check failed (passing draft):", err);
+    return flush();
+  }
+
+  if (verdict.ok) return flush();
+
+  // 3 — ONE revise pass. Tools are dropped entirely so the model can only revise
+  // prose (no re-search, and crucially no second create_order). It re-recommends
+  // from the products already on screen, which we list in the note.
+  const productMenu =
+    gate.kind === "gifting" && turnProducts.length
+      ? `\n\nProducts available to recommend this turn:\n${turnProducts
+          .map((p) => `- ${p.name}`)
+          .join("\n")}`
+      : "";
+  const note =
+    `(internal revision — do not mention this note to the customer) Your previous draft had a problem: ${verdict.issue ?? "a constraint conflict"}. ` +
+    `Revise your reply per this instruction: ${verdict.fix ?? "avoid the conflicting item and recommend a safe alternative"}. ` +
+    `Re-recommend accordingly, keep it natural and warm, and keep any hidden [[…]] directives valid.` +
+    productMenu;
+
+  const reviseMessages: ChatMessage[] = [
+    ...baseMessages,
+    { role: "assistant", content: draftText },
+    { role: "user", content: note },
+  ];
+
+  // Reveal: settle the status line, then stream the corrected reply.
+  settle();
+  let revisedText = "";
+  try {
+    const client = new Anthropic({ apiKey });
+    // No MCP tools on the revise call — guarantees a text-only response (and
+    // avoids the connector stalling), so a single decisive pass.
+    const revStream = client.messages.stream({
+      model: MODEL,
+      max_tokens: MAX_TOKENS,
+      system: systemPrompt,
+      messages: reviseMessages,
+    });
+    for await (const ev of revStream) {
+      if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+        revisedText += ev.delta.text;
+        send({ type: "text", text: ev.delta.text });
+      }
+    }
+    await revStream.finalMessage();
+  } catch (err) {
+    console.error("[/api/chat] revise pass failed (falling back to draft):", err);
+    // If nothing of the revision streamed, fall back to the original draft.
+    if (!revisedText) return flush();
+  }
+  return revisedText || draftText;
+}
+
+/**
+ * Turn one finished content block into the right outbound event:
+ *  • mcp_tool_use    → a `tool_use` carrying the parsed input + a human label
+ *  • mcp_tool_result → a complete `tool_result` (parsed once — Kapruka results
+ *    are single-encoded; `content[0].text` is a JSON string parsed ONE time by
+ *    parseKaprukaResult). create_order additionally yields a `pay_link`.
+ * Text blocks were already streamed as deltas, so they need nothing here.
+ */
+function emitBlock(
+  block: StreamStartBlock,
+  inputJson: string,
+  toolNameById: Map<string, string>,
+  send: (event: ChatStreamEvent) => void,
+) {
+  if (block.type === "mcp_tool_use") {
+    // Prefer the streamed input_json (most accurate); fall back to the snapshot.
+    let input: unknown = block.input;
+    if (inputJson) {
+      try {
+        input = JSON.parse(inputJson);
+      } catch {
+        /* keep the snapshot */
+      }
+    }
+    const toolUse: ToolUse = {
+      id: block.id,
+      name: block.name,
+      serverName: block.server_name ?? "",
+      input,
+    };
+    send({ type: "tool_use", toolUse, label: toolActivityLabel(block.name, input) });
+    return;
+  }
+
+  if (block.type === "mcp_tool_result") {
+    const data = parseKaprukaResult(
+      block as Anthropic.Beta.Messages.BetaMCPToolResultBlock,
+    );
+    const toolName = toolNameById.get(block.tool_use_id) ?? "";
+    const result: ToolResult = {
+      toolUseId: block.tool_use_id,
+      toolName,
+      isError: Boolean(block.is_error),
+      data,
+    };
+    send({ type: "tool_result", result });
+
+    // ───────────────────────────────────────────────────────────────────
+    // TEST-MODE ORDER GUARD — create_order makes a REAL guest order and
+    // returns a click-to-pay link. We surface the link but never trigger
+    // payment (the UI labels it "TEST MODE — do not pay"); log loudly so it
+    // can't happen silently.
+    // ───────────────────────────────────────────────────────────────────
+    if (toolName === CREATE_ORDER_TOOL) {
+      console.warn(
+        "[/api/chat] ⚠️ TEST MODE: kapruka_create_order invoked — a REAL guest " +
+          "order was created. DO NOT complete payment. Cap: 30 orders/hour.",
+      );
+      const url = extractPayLink(data);
+      if (url) send({ type: "pay_link", url });
+    }
+  }
+}

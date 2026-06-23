@@ -1,0 +1,184 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from "next/server";
+import { parseMessage, parseKaprukaResult } from "@/lib/mcp-parse";
+import { createOrderDirect } from "@/lib/kapruka-mcp";
+import { parseOrderResult } from "@/lib/order";
+import { validateOrderItems } from "@/lib/memory-extract";
+import { recordOrder, resolveUserId } from "@/lib/supabase/memory-server";
+import type { KaprukaOrderResult } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/order
+ *
+ * Body:  { payload: <kapruka_create_order params> }
+ * Reply: { result: KaprukaOrderResult | null, error: { code, message } | null }
+ *
+ * ⚠️ create_order places a REAL guest order and returns a click-to-pay link.
+ * This is TEST MODE: we surface the link as non-clickable text and never pay.
+ * The link is only ever produced by an EXPLICIT user click on "Create pay link".
+ *
+ * Direct MCP first (deterministic payload, no LLM), Anthropic-connector fallback
+ * for Cloudflare 403s. A 403 blocks the request before any order is created, so
+ * the fallback can't double-order.
+ */
+
+const MODEL = "claude-sonnet-4-6";
+const MCP_BETA = "mcp-client-2025-11-20";
+const CREATE_ORDER_TOOL = "kapruka_create_order";
+
+const MCP_SERVERS: Anthropic.Beta.Messages.BetaRequestMCPServerURLDefinition[] = [
+  { type: "url", url: "https://mcp.kapruka.com/mcp", name: "kapruka" },
+];
+const MCP_TOOLS: Anthropic.Beta.Messages.BetaMCPToolset[] = [
+  { type: "mcp_toolset", mcp_server_name: "kapruka" },
+];
+
+type OrderRequest = { payload?: unknown; items?: unknown };
+
+type OrderOutcome = ReturnType<typeof parseOrderResult>;
+
+/** Fallback order ref when create_order somehow returns none (demo-safe id). */
+function generateOrderRef(): string {
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+  return `KAP-${ymd}-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+/**
+ * On a successful order, record it into memory (order_history for signed-in,
+ * session for anonymous) using the order_ref from create_order (or a generated
+ * one), the client-supplied line items (validated), and the recipient/city from
+ * the order payload. Best-effort: a failed write never breaks the order reply.
+ */
+async function recordIfPlaced(
+  request: Request,
+  payload: Record<string, unknown>,
+  items: unknown,
+  outcome: OrderOutcome,
+): Promise<Response> {
+  const result = outcome.result as KaprukaOrderResult | null;
+  if (result) {
+    try {
+      const userId = await resolveUserId(request);
+      const sessionId = request.headers.get("x-kapruka-session");
+      const recipient = payload.recipient as { name?: unknown } | undefined;
+      const delivery = payload.delivery as { city?: unknown } | undefined;
+      await recordOrder({
+        userId,
+        sessionId,
+        order: {
+          order_ref: result.order_ref?.trim() || generateOrderRef(),
+          items: validateOrderItems(items),
+          recipient_name: typeof recipient?.name === "string" ? recipient.name : null,
+          city: typeof delivery?.city === "string" ? delivery.city : null,
+        },
+      });
+    } catch (err) {
+      console.error("[/api/order] order_history write failed:", err);
+    }
+  }
+  return NextResponse.json(outcome);
+}
+
+export async function POST(request: Request) {
+  let body: OrderRequest;
+  try {
+    body = (await request.json()) as OrderRequest;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const payload = body.payload;
+  if (!payload || typeof payload !== "object") {
+    return NextResponse.json(
+      { result: null, error: { code: "missing_field", message: "Order payload is required." } },
+      { status: 400 },
+    );
+  }
+
+  console.warn(
+    "[/api/order] ⚠️ TEST MODE: creating a REAL guest order via kapruka_create_order. " +
+      "DO NOT complete payment. Cap: 30 orders/hour.",
+  );
+
+  // ── Fast path: direct MCP (deterministic payload) ──────────────────────
+  try {
+    const raw = await createOrderDirect(payload as Record<string, unknown>);
+    return await recordIfPlaced(
+      request,
+      payload as Record<string, unknown>,
+      body.items,
+      parseOrderResult(raw),
+    );
+  } catch (err) {
+    console.warn(
+      "[/api/order] direct MCP call failed, falling back to connector:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+
+  // ── Fallback: Anthropic MCP connector ──────────────────────────────────
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json(
+      { result: null, error: { code: null, message: "Couldn't create the order." } },
+      { status: 502 },
+    );
+  }
+  const client = new Anthropic({ apiKey });
+
+  const instruction =
+    `Call ${CREATE_ORDER_TOOL} with EXACTLY these params (do not change any value) ` +
+    `and response_format 'json'. Just call the tool, no prose:\n` +
+    JSON.stringify(payload);
+
+  try {
+    const response = await client.beta.messages.create({
+      betas: [MCP_BETA],
+      model: MODEL,
+      max_tokens: 2000,
+      system:
+        "You are an order-submission relay for Kapruka. Call the create_order tool " +
+        "with the exact params provided. Respond with no prose.",
+      mcp_servers: MCP_SERVERS,
+      tools: MCP_TOOLS,
+      messages: [{ role: "user", content: instruction }],
+    });
+
+    console.log("[/api/order] usage", response.usage);
+
+    const { toolUses, toolResults } = parseMessage(response);
+    const toolNameById = new Map(toolUses.map((t) => [t.id, t.name]));
+    const block =
+      toolResults.find((b) => toolNameById.get(b.tool_use_id) === CREATE_ORDER_TOOL) ??
+      toolResults[0];
+
+    if (!block) {
+      return NextResponse.json({
+        result: null,
+        error: { code: null, message: "No order confirmation returned." },
+      });
+    }
+    return await recordIfPlaced(
+      request,
+      payload as Record<string, unknown>,
+      body.items,
+      parseOrderResult(parseKaprukaResult(block)),
+    );
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      console.error(`[/api/order] Anthropic error ${err.status}:`, err.message);
+    } else {
+      console.error("[/api/order] Unexpected error:", err);
+    }
+    return NextResponse.json(
+      { result: null, error: { code: null, message: "Couldn't create the order. Please try again." } },
+      { status: 502 },
+    );
+  }
+}

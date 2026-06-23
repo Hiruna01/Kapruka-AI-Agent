@@ -1,0 +1,278 @@
+# CLAUDE.md — Kapruka Shopping Concierge
+
+Brief project context for AI assistants working in this repo. Full detail lives in
+`../Documents/v2-kapruka-shopping-concierge-project-brief.md` (what & why) and
+`../Documents/kapruka-build-playbook.md` (how & when).
+
+## What this is
+
+An entry for the **Kapruka Agent Challenge** (applicant RNQ33, approved) — a beautiful,
+full-screen **chat shopping concierge** for Kapruka.com (Sri Lanka's largest e-commerce
+platform). One chat, **two adaptive modes**: default **self-shopping** and a standout
+**gifting mode** (auto-detected from a mentioned recipient/occasion). Sinhala + Tanglish
+capable. Deploy a live public URL; submit before **30 June 2026**. Prize: Apple M4 Mac Mini.
+
+**Scoring is 50% look-and-feel** (Experience 30 + Visual 20, then Personality 15, Usefulness
+15, Completeness 15, Creativity 5). Win on polish + personality + visible memory, not architecture.
+
+## Stack
+
+- **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind + Framer Motion + react-markdown.
+  Fonts: **Fraunces** (display) + **Hanken Grotesk** (body) via `next/font`. Premium aesthetic.
+- **AI brain:** Claude Sonnet 4.6 (`claude-sonnet-4-6`, Anthropic Messages API) — best for Tanglish; native MCP support.
+- **Tools:** Kapruka MCP via native connector (`mcp_servers` + an `mcp_toolset` in `tools`; beta
+  `mcp-client-2025-11-20`). Anthropic web search = planned, **not yet wired**.
+- **Server:** Next.js API routes (`/api/chat`, `/api/product`, `/api/delivery`, `/api/order`, `/api/cities`)
+  — hold the API key, never in browser.
+- **Memory/DB/Auth:** Supabase (Postgres + auth). Auth + memory **schema are wired** (optional email/password
+  sign-in, demo account, RLS'd `customer_profile`/`recipients`/`order_history`); reading memory into the chat
+  is the next step. See Current state.
+- **Hosting:** Vercel (not yet deployed).
+
+## Architecture
+
+Single-agent **ReAct** loop on Claude with native MCP — no router, no multi-agent, no LangChain,
+no RAG (deliberately rejected; the MCP *is* live retrieval). Brain = Claude, Hands = Kapruka MCP
+(source of truth for ALL commerce facts), Face = the UI (renders tool results as cards/carousels).
+**Hard tool boundary:** web search only for hours/holidays/inspiration — never product/price/delivery facts.
+
+## Kapruka MCP
+
+- Endpoint: `https://mcp.kapruka.com/mcp` · Streamable HTTP · **no auth.**
+- Limits: 60 req/min per IP; 30 `create_order`/hour. 30-min read cache.
+- 7 tools: `kapruka_search_products`, `kapruka_get_product`, `kapruka_list_categories`,
+  `kapruka_list_delivery_cities`, `kapruka_check_delivery`, `kapruka_create_order`, `kapruka_track_order`.
+- **Connector version:** beta `mcp-client-2025-11-20` (old `mcp-client-2025-04-04` is deprecated). Every
+  server in `mcp_servers` MUST be referenced by exactly one `{ type:'mcp_toolset', mcp_server_name }` in
+  `tools`; no `default_config`/`configs` = all tools enabled. SDK `@anthropic-ai/sdk` ≥ 0.104.
+- **Gotcha:** tool args nest under a `params` object (e.g. `{ name, arguments: { params: { q, limit } } }`).
+- **Gotcha:** `get_product` arg is `product_id` (not `id`), under `params`, with `response_format:'json'`.
+- **Gotcha:** `get_product` returns `ships_internationally` **nested under `shipping`** (top-level only in
+  search); variant `attributes.weight` may be `"0"` — treat `"0"`/empty as "no weight".
+- **Gotcha:** `check_delivery` — `city` must be **canonical** ("Colombo 03", not "Colombo"); `product_id` is
+  optional (only adds a `perishable_warning` for CAKE/FLOWER/COMBO). Success = object
+  `{ available, rate, perishable_warning, next_available_date, … }`; **failures return a plain string**
+  `"Error (code): …"` (e.g. `city_not_found`).
+- **Gotcha:** `list_delivery_cities` with no `query` returns only the **first 25 cities (all "A")**; max
+  `limit` 50, no pagination — you MUST pass a `query` (city autocomplete = query-as-you-type, see `/api/cities`).
+- **Gotcha:** `create_order` cart item = `{ product_id, quantity, icing_text? }`; `product_id` is the
+  **variant id** (confirmed working). Also needs `recipient` + `delivery` (canonical city + future `date`) +
+  `sender`. Errors return as `"Error (code): …"` strings (empty_cart, city_not_deliverable, …).
+- **Gotcha:** check_delivery/create_order/list_cities errors arrive **even when `isError` is set** — use
+  `parseToolResultRaw` (`lib/kapruka-mcp.ts`, keeps the string) not `parseToolResult` (drops on isError).
+- **Gotcha:** results are **single-encoded** — `tool_result.content[0].text` is a JSON string; parse it
+  ONCE (not twice). Search payload key is `results`; `stock_level` is a string band ("low"/"out").
+- **Gotcha:** pass `response_format: 'json'` to get structured data (default is `markdown`).
+- **Gotcha (streaming):** in `client.beta.messages.stream`, `mcp_tool_use` input arrives as
+  `input_json_delta` — accumulate it and emit one labelled `tool_use` at `content_block_stop`;
+  `mcp_tool_result` is server-executed and delivered **whole** (emit complete, don't stream it).
+  Parse results ONCE (`parseKaprukaResult`, single-encoded).
+- **Gotcha (streaming):** the MCP connector can go **silent mid-stream** (no result, no `done`),
+  hanging the client forever. `/api/chat` has an idle-timeout watchdog (`IDLE_TIMEOUT_MS`) that
+  `stream.abort()`s and emits an `error` frame — keep it.
+- `create_order` makes REAL guest orders → returns `{ checkout_url, order_ref, summary, expires_at }`.
+  Treat as test mode: surface the pay link, never pay (see `PayLinkCallout`).
+- Probe scripts (run from a normal machine — endpoint is behind Cloudflare): `scripts/probe-mcp.ts`
+  (search shape) and `scripts/probe-tools-list.ts` (read-only; dumps `create_order` schema w/o ordering).
+  To learn a tool's live shape, write a one-off `scripts/probe-*.ts`, run `npx tsx`, then **delete it**
+  (the user's home IP passes Cloudflare; serverless/CI 403).
+- **Direct MCP calls** (`lib/kapruka-mcp.ts`, raw JSON-RPC) are fast but **403 from serverless/CI IPs**
+  (Cloudflare) — always pair with the Anthropic-connector fallback (see `/api/product`).
+
+## Current state
+
+See `info.md` for a full file-by-file walkthrough. In short — **the agent loop + a 3-pane UI are live**:
+
+- **Theme:** real Kapruka brand — indigo-violet `#3D2A7D` + gold `#F5A623`, now on a clean off-white canvas
+  `#F9F9FB` with charcoal `#1A1A1E` / slate `#6B7280` text and light-gray hairlines, as named tokens in
+  `globals.css` + `tailwind.config.ts` (premium, minimalist "SV" aesthetic; gold reserved for transactional
+  CTAs). Fonts: **Plus Jakarta Sans** (body/UI, geometric) + **Fraunces** (display headers) via `next/font`.
+  Brand mark = `public/kapruka-logo.png` everywhere (header, hero, in-chat assistant avatar).
+- **Bubble-less chat:** the assistant's textual voice flows directly on the canvas (no card/bubble),
+  left-aligned next to the logo avatar; the user's voice stays in a high-contrast purple bubble on the right.
+  Center chat column is a 750px reading measure (`max-w-conversation`), generous `gap-8`/`py-8` between turns.
+  Utility surfaces (thinking dots, `AgentActivity`, tool I/O) remain subtle cards — only the AI prose is de-bubbled.
+  **Ordered turn rendering:** the assistant's prose is split around the carousel — INTRO (streamed before the
+  search) renders above the products, RECOMMENDATION (streamed after) below them. `ChatContainer` freezes the split
+  at `message.introLength` (raw-content index, set when the first product-bearing tool result lands); `MessageRow`
+  slices `displayText` into intro/body and renders intro → recall chips → activity → carousel → recommendation →
+  pay-link/tool-I/O, each fading up in place (no reflow). Intro and body each own a `useTypewriter` (`AssistantText`)
+  so the intro freezes when the cards land and the recommendation types in below. System prompt nudges the agent to
+  lead with a one-line intro BEFORE searching and give its specific pick AFTER the cards.
+- **3-pane app shell** (`ChatContainer` = shell + state owner): a **purple-gradient** `Sidebar` (left,
+  light-on-purple text, gold "New conversation" CTA), center chat (`ChatHeader` + `MessageList` +
+  `MessageInput`), right `ProductDetailPanel`. Sidebar nav/recents/profile are **decorative**; the live
+  controls are "New conversation" and a **ChatGPT-style collapse toggle** — `sidebarOpen` state in
+  `ChatContainer` slides the rail (AnimatePresence width 0↔252), re-opened from a panel button in `ChatHeader`
+  (`sidebarHidden`/`onOpenSidebar`, lg-only). Mobile: sidebar hidden, panel = drawer.
+- **`/api/chat` STREAMS** (`client.beta.messages.stream`) newline-delimited-JSON `ChatStreamEvent`s
+  (`lib/types.ts`): `text` deltas, `tool_use` (with a human label from `lib/activity.ts`), whole
+  `tool_result`, `pay_link`, `done`/`error`. `ChatContainer` reads the stream into a streaming
+  assistant message; `MessageList` renders thinking → `AgentActivity` → typed prose. **Prompt caching:** the system prompt carries a
+  `cache_control` breakpoint, which (prefix order tools→system→messages) caches the tools+system prefix —
+  re-read at ~0.1× on later turns. Verify via `usage.cache_read_input_tokens`.
+- **Search → cards:** `kapruka_search_products` → `ProductCarousel` of `ProductCard`s. **Tapping a card
+  OPENS the detail panel** (it no longer sends a chat message). **Premium card aesthetic** (Apple/Stripe-style):
+  4/5 image on a neutral surface with a blur-up skeleton + hairline; a **rating trust signal** (gold star, only
+  when present) instead of a blanket badge; stock shown as **quiet conditional text** ("Low stock"/"Out of stock"),
+  never an always-on urgency pill; **charcoal price** as the focal point (gold demoted to just the rating star);
+  a flat **charcoal "Add to bag" CTA** (no gradient) with a bag icon; a hover-revealed save heart; category/`summary`
+  never rendered. Carousel prev/next are hover-revealed and off the image. Never invented "Bestseller"-style tags.
+- **`/api/product`** powers the detail panel: **direct MCP `get_product`** (`lib/kapruka-mcp.ts`) first,
+  **Anthropic-connector fallback** on Cloudflare 403. Panel paints instantly from the search row, then fills
+  the real `description` + `variants` (weight selector only when >1 variant); client-cached by id. Delivery
+  note is neutral (no fabricated "same-day"); renders real `description`, **never `summary`**.
+- **Inline product detail card** (`ProductDetailCard`): when the agent calls `kapruka_get_product` (or a
+  search returns exactly 1), `MessageList` renders a horizontal in-transcript card — image wall + click-to-zoom
+  **lightbox** (portalled to body), two-axis **Colour×Size** selector (`lib/variants.ts`; hex colours →
+  swatches; UK/EU/numeric sizes detected), cleaned description (`lib/clean-description.ts`), sans title/price,
+  indigo CTA. `object-contain` on a neutral tile fixes mixed aspect ratios. Distinct from the right-hand
+  `ProductDetailPanel` (deep dive); both feed the cart.
+- **Cart is LIVE** (`lib/cart.ts`, `CartDrawer`, animated header badge): the client-side `cart` in
+  `ChatContainer` is the source of truth; reaches the MCP only at checkout. UI add/qty/remove + a `<cart>`
+  context block each turn. Adds are **user-initiated only**; the agent never adds on its own.
+- **Checkout** (`CheckoutPanel`, `lib/order.ts`, `/api/order`, `/api/cities`): hybrid form-plus-chat — ONE
+  `draftOrder` (create_order shape), two editors. Honest totals (subtotal always; fee only if the picker
+  resolved one, else "calculated at checkout"); explicit **"Create pay link"** gate (or chat checkout after
+  an explicit confirmation); success → shared `PayLinkCallout`. City field = **query-as-you-type** autocomplete.
+- **Delivery** (`DeliveryDatePicker`, `/api/delivery`, `lib/delivery.ts`): themed calendar, past dates
+  disabled (Asia/Colombo), validates via `check_delivery`, honest fee / perishable warning. Today's Colombo
+  date is injected into the chat system prompt (a 2nd block AFTER the cache breakpoint) so the agent resolves
+  any date phrasing → ISO. `app/delivery-test/` is a throwaway harness page.
+- **Agent ↔ client-state pattern:** the agent can't mutate cart/draft directly, so it appends hidden
+  directives — `[[add_to_cart:ID]]`, `[[order_set:FIELD=VALUE]]` — that the client parses, commits, and
+  **strips from the displayed text**. `setDraftField` is the single write path (form + agent both use it).
+- **Compact context blocks** (all mirror `buildProductLedger`, appended to the user turn): `<cart>`,
+  `<order_draft>` (filled vs missing + subtotal, **never PII values**), one-shot `<order_receipt>` (order_ref
+  + total). Phone/address stay in client state — never echoed turn-after-turn.
+- **Product-memory ledger** (`buildProductLedger`, `lib/products.ts`): a compact `id·name·price·stock`
+  index of the recent 2 carousels (with positions) + clicked products, appended to each user turn so the
+  model resolves "the 3rd one" / "the one I clicked". System prompt tells it to give a brief intro and
+  NOT re-list products in text. **Only id/name/price reach the model — never the full payload.**
+- **Order test-mode guard:** unchanged — pay link shown as non-clickable "TEST MODE" text + server warning.
+- **Tool I/O debug panel:** `MessageList` shows a collapsible per-tool **Input+Output** panel under each
+  assistant turn (dev affordance — gate it before deploy).
+- **Supabase auth + memory schema (LIVE, optional):** two clients — browser anon (`lib/supabase/client.ts`,
+  returns `null` when unconfigured so anonymous chat is untouched) and a `server-only` service-role client
+  (`lib/supabase/server.ts`, never in a client bundle). `AuthProvider` (in `app/layout.tsx`) exposes
+  `useAuth()`; header `AccountMenu` = sign-in pill / avatar menu; `AuthDialog` = email+password +
+  **"Sign in as demo customer"** one-click; `SignInNudge` = a once-only, localStorage-dismissed prompt for
+  anonymous users. Schema in `supabase/migrations/0001_init_memory.sql` — `customer_profile` / `recipients` /
+  `order_history`, **RLS on every table** (`auth.uid() = user_id`). Seed the demo account (Kandy + Munchee,
+  recipient "Amma" eggless/nut-allergy, one past order) via `npm run seed:demo` (`scripts/seed-demo.ts`,
+  service-role). Types + demo creds in `lib/supabase/memory.ts`. Supabase keys live in **`.env`** (auto-loaded
+  by Next, NOT `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (short new
+  `sb_publishable_…` format), `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_…`, not a long JWT).
+- **Memory → agent context (LIVE):** `/api/chat` loads memory server-side and appends a compact `<memory>`
+  block to the **latest user turn** (into the messages array, NOT the cached system block — cache prefix stays
+  byte-stable), mirroring `<cart>`/`<shown_products>`. Signed in → `loadMemoryForUser` (service client, RLS
+  bypassed by explicit `user_id`) fetches `customer_profile` + recent `recipients` + latest 3 `order_history`;
+  anonymous → a session-scoped in-memory object keyed by the `x-kapruka-session` header (ephemeral, per warm
+  instance). Auth is verified per-request via the `Authorization: Bearer` token (`resolveUserId`, never trusts
+  a client-supplied id). `buildMemoryContext` (`lib/memory.ts`, pure/client-safe) emits a `<memory>` pseudo-JSON
+  block carrying the FULL useful row contents — `customer` (default_city/address, preferences, brands, sizes,
+  dietary), `recipients` (name, relationship, city, preferences, dietary, allergies, notes), `recent_orders`
+  (order_ref, every items line name/qty/price, recipient_name, city, ordered_at). Only non-shopping internals
+  are dropped (row ids, raw timestamps, and the placeholder product `id` on order items — so the agent can't
+  call tools with a non-Kapruka id; it reorders by name). Returns `null` when empty. DB fetch + projections
+  live in `lib/supabase/memory-server.ts` (`server-only`). **Lazy order history:** `customer` + `recipients`
+  inject every turn (small, high-value for proactive personalisation), but `recent_orders` (the heaviest part)
+  is fetched + injected ONLY when the latest message shows reorder/review/track intent (`wantsOrderHistory`,
+  `lib/memory.ts`) — `loadMemoryForUser(userId, { includeOrders })` skips the DB read otherwise. Tradeoff:
+  the agent only surfaces past orders when asked, not proactively. The system prompt's context-blocks
+  section documents `<memory>`: use it naturally to personalise, never dump it, customer's words override stale
+  facts. `ChatContainer` sends the bearer token + session id on every `/api/chat` call.
+- **Visible recall chips (LIVE):** when a `<memory>` fact actually shaped a reply, the agent appends a hidden
+  `[[recall:warm phrase]]` directive (same contract as `[[add_to_cart:ID]]`/`[[order_set:…]]`). The client
+  parses it (`parseRecallDirectives`, `lib/memory.ts`), strips the marker, and renders each phrase as a
+  persistent "🧠 Remembered …" pill via `MemoryRecall` (`components/MemoryRecall.tsx`, a sibling of
+  `AgentActivity` — generic, so Phase-5 reflection can reuse it). Chips live on `ChatMessage.recalls`. The
+  system prompt forbids inventing a recall for a fact it didn't use.
+- **Memory write-back (LIVE):** after each reply streams (`done` already sent → never blocks the user),
+  `/api/chat` fires a cheap **Haiku** extraction (`claude-haiku-4-5`, NOT Sonnet) over just the latest
+  user+assistant exchange → strict JSON of durable facts. Output is **validated deterministically before any
+  write** (`parseAndValidateExtraction`, `lib/memory-extract.ts`, pure/testable): whitelist allowed fields,
+  coerce types, drop anything PII-shaped (a `\d{6,}` run is dropped; phone/address keys are never read).
+  Persist by **merge, not clobber** — arrays unioned, scalars fill-if-missing: signed-in → `customer_profile`/
+  `recipients` upsert (recipient matched by case-insensitive name; `extractAndPersistMemory`/
+  `persistFactsForUser` in `lib/supabase/memory-server.ts`); anonymous → the session `MemoryState` in place.
+  `default_address`/phone never written from extraction (full address stays in `draftOrder`). Verified e2e:
+  facts extracted → validated → persisted → re-injected next turn (DB + session).
+- **Order-history write-back (LIVE):** on a successful checkout, `/api/order` records the order into memory —
+  signed-in → an `order_history` row; anonymous → the session `MemoryState`. Uses the **`order_ref` returned by
+  `create_order`** (e.g. `ORD-20260622-…`; test-mode guest order, never paid) — or a generated `KAP-…` ref as
+  fallback. Line items (`id/name/qty/price`) come from the client cart (the create_order payload only carries
+  product_id+qty), validated server-side (`validateOrderItems`, `lib/memory-extract.ts`); `recipient_name`/`city`
+  from the payload. No phone/address in `order_history` by schema. `recordOrder` (`memory-server.ts`) runs on
+  both the direct-MCP and connector paths; `ChatContainer` sends `items` + bearer token + session id. Verified
+  e2e: order placed → `order_history` row → re-injected as `recent_orders` in `<memory>` next turn (reorder).
+  **Chat checkout path also covered:** when the agent calls `create_order` via `/api/chat`, the route captures
+  the tool args + result (`captureCreateOrder`), enriches items from a cart snapshot the client sends in the
+  request body (`resolveOrderItems` matches tool `product_id` → snapshot name/price), and calls the same
+  `recordOrder` after `done` (non-blocking). (Form path verified live; chat path is code-complete + type-checks
+  but its live run was blocked by an exhausted Anthropic credit balance — re-verify once credits are topped up.)
+- **MCP reliability fix:** `/api/chat` sets `tool_choice: { type:'auto', disable_parallel_tool_use:true }` — the
+  Kapruka MCP connector stalls when hit with simultaneous tool calls (the model fans out into parallel searches
+  in gifting mode), silencing the stream until the idle watchdog aborts. Sequential tool use keeps it reliable;
+  the system prompt also nudges toward one decisive search per turn. (Idle watchdog now 45s.)
+- **Gated reflection (LIVE):** `/api/chat` runs a Draft→Reflect→Revise safety check ONLY on high-stakes
+  turns; every other turn streams live, byte-for-byte the old path. Pre-gate (`decidePreGate`, `lib/reflection.ts`,
+  pure/testable) fires on the **checkout/confirm step ONLY** — a non-empty cart + checkout intent
+  (`wantsCheckout`). That turn renders no carousel, so buffering its prose is invisible. **The gifting/recommendation
+  path is intentionally NOT gated:** buffering a turn that renders a product carousel shoved the cards around on
+  screen (carousel mounts live, then the held text drops in above and pushes them down), and the agent already
+  honours a recipient's allergy/dietary from `<memory>` proactively — so the backstop added little there. The
+  `ReflectionKind` union keeps `"gifting"` as a documented, re-enableable mode (see "Buffer the carousel too" if
+  it returns). On a candidate turn the route sets `bufferMode`: assistant **text is buffered, not streamed** (tool
+  activity still forwards live), then a post-turn check confirms the cart is non-empty.
+  If so, ONE cheap **Haiku** call (`claude-haiku-4-5`, `REFLECTION_SYSTEM`) screens the draft + cart items against
+  `{recipient_allergies, recipient_dietary, budget, recent_order_names, recommending, draft_text}` → strict
+  `{ok, issue, fix}` JSON, validated **fail-open** (`parseReflectionVerdict` — garbage/`ok:false`-without-issue
+  = pass). `ok:true` → flush the original draft; `ok:false` → ONE revise pass on Sonnet with the note appended
+  (`Your previous draft had a problem: {issue}; revise per: {fix}`) **and MCP tools dropped** (text-only — no
+  re-search, no double `create_order`), streamed live. Never loops. `finalText` (revised or draft) feeds the
+  existing memory write-back. Budget parsed from the convo incl. Tanglish "5000 ට අඩුවෙන්" (`detectBudget`);
+  `needOrders` now also loads recent orders at checkout so the duplicate-order flag has data. Main system prompt
+  untouched; the revise note is a transient appended message. **No dead air while buffering:** a new
+  `{type:"activity", id, label, status}` stream frame (`lib/types.ts`) drives a visible "Reviewing your order before
+  checkout…" line via the generic `AgentActivity` surface (`reflectionActivityLabel`) — emitted on the first
+  buffered text delta, settled to done right before the (revised or original) prose streams. `ChatContainer`
+  upserts it by id exactly like a tool activity.
+- **NOT built yet:** profile-prefill via the checkout `customerProfile` seam; web search; gifting-mode
+  detection; deploy.
+
+- **Next candidates:** profile/recipient prefill at checkout; deploy; gifting-mode detection.
+
+## Local dev & verification
+
+- **Verify server memory/chat WITHOUT the UI or Anthropic credits:** `npm run dev > devlog.txt 2>&1 &`, curl
+  `/api/chat`, then grep `devlog.txt` for `[/api/chat] memory injected:` — the `<memory>` block logs BEFORE
+  the LLM stream, so injection/gating is verifiable even when credits are exhausted (the turn then errors —
+  that's expected, not a code fault).
+- **Signed-in tests:** get a demo token — `curl -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password"
+  -H "apikey:$ANON" -d '{"email":"demo@kapruka.test","password":"kapruka-demo-2026"}'` → `access_token`; send
+  it as `Authorization: Bearer` + an `x-kapruka-session` header to `/api/chat` and `/api/order`.
+- **Reseed after write-back tests:** Haiku memory write-back + order capture MUTATE the demo account — run
+  `npm run seed:demo` afterward to restore pristine (Kandy/Munchee, Amma eggless/nut-allergy, one order).
+- **Windows port 3000:** free it before `preview_start` (it refuses a non-preview server) or `next build`:
+  `for pid in $(netstat -ano | grep ":3000 " | grep LISTEN | awk '{print $5}' | sort -u); do taskkill //F //PID $pid; done`
+  (note `//F //PID` double-slash in Git Bash).
+- **Preview screenshots time out** on the infinite Framer animations (header ping, pulsing dots) — verify UI
+  via `preview_eval` DOM inspection (computed styles, element text), not `preview_screenshot`.
+
+## Build principles
+
+- **Talk less** — chat replies short, warm, decisive; the UI components carry the information. The system
+  prompt enforces this (brief intro only, don't re-list products in text).
+- **Never fabricate commerce facts** — render only what the MCP returns (rating, stock, variants); no
+  invented tags, ratings, or delivery promises. Never render the SEO `summary`.
+- **Memory must be visible** — in-session recall is live (ledger) + a live cart/badge; cross-session
+  persistence (Supabase) + on-screen recall chips remain TODO.
+- **Reflection is gated** — runs only before final recommendations / cart confirm / order creation.
+- **New MCP-backed routes mirror `/api/product`:** direct call in `lib/kapruka-mcp.ts` first, then the
+  Anthropic-connector fallback (Cloudflare 403s serverless). Normalize the result in a `lib/*.ts` (object on
+  success, `"Error (code)"` string on failure) — see `/api/delivery`, `/api/order`, `/api/cities`.
+- Theme via Tailwind tokens, never scattered hex. No hardcoded API keys (use `.env.local`).
+- **Verify before done:** `npx tsc --noEmit` + `npx next lint` are the reliable gates. `npx next build`'s
+  page-data step fails with phantom `/_document` `/favicon.ico` `PageNotFoundError` when a `next dev` server
+  is running (Windows `.next` contention) — that's environmental, not a code error.

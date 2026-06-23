@@ -1,0 +1,110 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * ─────────────────────────────────────────────────────────────
+ *  KAPRUKA BRAND TOKENS — single source of truth
+ * ─────────────────────────────────────────────────────────────
+ *  Colors are stored as space-separated RGB channels so Tailwind can apply
+ *  opacity modifiers (e.g. bg-kapruka-purple/10). To re-skin the app, change
+ *  ONLY the values below — nothing in components is hardcoded.
+ *
+ *  Aesthetic: premium, calm, Apple/ChatGPT-like. Kapruka purple is a CONTROLLED
+ *  brand accent (brand mark, user bubble, selected states, CTAs, small chips) —
+ *  NOT a wash. Surfaces are neutral: a warm near-white page, crisp white cards,
+ *  near-neutral text and hairlines, and soft low-opacity neutral shadows.
+ */
+:root {
+  /* Purple — primary brand. Used with restraint, never as a large fill. */
+  --kap-purple: 61 42 125; /* #3D2A7D */
+  --kap-purple-deep: 43 30 92; /* #2B1E5C deep surfaces / pressed */
+  --kap-purple-hover: 52 36 107; /* #34246B */
+  --kap-purple-soft: 235 232 246; /* #EBE8F6 lavender tint — selected fills only */
+
+  /* Gold — accent / CTA */
+  --kap-gold: 245 166 35; /* #F5A623 */
+  --kap-gold-bright: 255 184 0; /* #FFB800 */
+  --kap-gold-hover: 226 148 22; /* #E29416 */
+  --kap-gold-soft: 255 243 224; /* #FFF3E0 tinted fill */
+  --kap-on-gold: 43 30 92; /* #2B1E5C deep purple text on gold */
+
+  /* Surfaces — clean, soft off-white. Cool neutral, "Silicon Valley" minimal. */
+  --kap-bg: 249 249 251; /* #F9F9FB clean soft off-white page */
+  --kap-card: 255 255 255; /* #FFFFFF cards / panels */
+  --kap-card-muted: 249 250 251; /* #F9FAFB subtle neutral fills */
+  --kap-line: 235 236 239; /* #EBECEF thin light-gray hairline */
+
+  /* Text — dark charcoal + muted slate for high legibility. */
+  --kap-ink: 26 26 30; /* #1A1A1E dark charcoal, primary text */
+  --kap-muted: 107 114 128; /* #6B7280 muted slate, secondary */
+  --kap-faint: 156 163 175; /* #9CA3AF slate, placeholder / hints */
+  --kap-on-purple: 244 242 251; /* #F4F2FB text on purple */
+  --kap-on-purple-muted: 191 184 219; /* #BFB8DB muted text on purple */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  color: rgb(var(--kap-ink));
+  background-color: rgb(var(--kap-bg));
+  /* Flat, clean off-white canvas — distraction-free, hyper-focused on the chat.
+     No gradient wash; the surfaces carry depth via soft shadows instead. */
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+  /* Display serif carries headings; opt in with `font-display` per element. */
+  .font-display {
+    font-feature-settings: "ss01";
+  }
+}
+
+@layer components {
+  /*
+   * Base card surface — white, generously rounded, soft purple-tinted
+   * shadow, hairline border. The premium default for every panel.
+   */
+  .kap-card {
+    @apply rounded-2xl border border-kapruka-line bg-kapruka-card shadow-card;
+  }
+
+  /* Card that responds to hover — lifts gently. Pair with `kap-card`. */
+  .kap-card-interactive {
+    @apply transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift;
+  }
+}
+
+/* Fully hidden scrollbar — for the product shelf, which uses snap + arrows. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Slim, unobtrusive scrollbar for scroll areas. */
+.scroll-soft {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--kap-line)) transparent;
+}
+.scroll-soft::-webkit-scrollbar {
+  width: 8px;
+}
+.scroll-soft::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--kap-line));
+  border-radius: 9999px;
+}
+.scroll-soft::-webkit-scrollbar-track {
+  background: transparent;
+}

@@ -1,0 +1,115 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { useRef, useState } from "react";
+
+interface MessageInputProps {
+  onSend: (message: string) => void;
+  isLoading: boolean;
+}
+
+/**
+ * Composer pinned to the bottom. Auto-growing textarea + a gold send button
+ * that glows on hover. Enter sends, Shift+Enter inserts a newline.
+ */
+export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
+  const [value, setValue] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const autoGrow = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  };
+
+  const resetHeight = () => {
+    requestAnimationFrame(() => {
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+    });
+  };
+
+  const submit = () => {
+    const trimmed = value.trim();
+    if (!trimmed || isLoading) return;
+    onSend(trimmed);
+    setValue("");
+    resetHeight();
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submit();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  };
+
+  const canSend = value.trim().length > 0 && !isLoading;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+      className="sticky bottom-0 z-20 border-t border-kapruka-line/70 bg-kapruka-bg/80 backdrop-blur-xl"
+    >
+      <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.875rem)] pt-3.5 sm:px-6">
+        <form
+          onSubmit={handleSubmit}
+          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-2 pl-4 shadow-card transition-all focus-within:border-kapruka-purple/25 focus-within:shadow-lift"
+        >
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              autoGrow();
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Message your concierge…"
+            aria-label="Message your concierge"
+            className="scroll-soft max-h-40 flex-1 resize-none bg-transparent py-2 text-body leading-relaxed text-ink outline-none placeholder:text-ink-faint"
+          />
+
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Send message"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-kapruka-gold text-on-gold shadow-soft transition-all hover:bg-kapruka-gold-hover hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+          >
+            {isLoading ? (
+              <motion.span
+                className="h-4 w-4 rounded-full border-2 border-on-gold/30 border-t-on-gold"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 0.7, repeat: Infinity, ease: "linear" }}
+              />
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="h-5 w-5"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M7 11l5-5 5 5M12 6v13" />
+              </svg>
+            )}
+          </button>
+        </form>
+
+        <p className="mt-2 text-center text-[11px] leading-tight text-ink-faint">
+          Concierge can make mistakes. Verify important details before ordering.
+        </p>
+      </div>
+    </motion.div>
+  );
+}

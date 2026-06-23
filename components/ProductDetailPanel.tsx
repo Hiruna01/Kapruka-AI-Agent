@@ -1,0 +1,426 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import type {
+  KaprukaProduct,
+  KaprukaProductDetail,
+  KaprukaVariant,
+} from "@/lib/types";
+import { formatPrice } from "@/lib/types";
+import type { CartLineInput } from "@/lib/cart";
+import { isHexColor, prettify } from "@/lib/variants";
+
+const easeOut = [0.22, 1, 0.36, 1] as const;
+
+interface ProductDetailPanelProps {
+  /** Lightweight data already in hand from the search result — shown instantly. */
+  preview: KaprukaProduct | null;
+  /** Full detail from /api/product; null until it resolves. */
+  product: KaprukaProductDetail | null;
+  loading: boolean;
+  error: string | null;
+  onClose: () => void;
+  /** Commits the chosen variant to the bag (ChatContainer cart state). */
+  onAddToCart: (line: CartLineInput) => void;
+}
+
+/**
+ * Right-hand detail pane. Opens when a card in the carousel is tapped. It paints
+ * immediately from the `preview` (name, image, price, rating — already in state
+ * from the search), then fills in the heavy fields (description, variants) once
+ * /api/product resolves, so there's no blank-skeleton wait. On `lg` it sits
+ * in-flow beside the chat; below that it slides in as an overlay drawer.
+ *
+ * Real data only: description is the product's own field (never `summary`), the
+ * weight selector is built from the product's `variants`, and the price tracks
+ * the selected variant. There is no cart yet — "Add to bag" is decorative. The
+ * delivery note is intentionally non-committal (delivery facts come from the
+ * MCP `check_delivery` tool via chat, never hardcoded here).
+ */
+export default function ProductDetailPanel({
+  preview,
+  product,
+  loading,
+  error,
+  onClose,
+  onAddToCart,
+}: ProductDetailPanelProps) {
+  const base = product ?? preview;
+
+  return (
+    <>
+      {/* Mobile backdrop */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-kapruka-purple-deep/30 backdrop-blur-sm lg:hidden"
+      />
+
+      <motion.aside
+        initial={{ opacity: 0, x: 36 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: 36 }}
+        transition={{ duration: 0.35, ease: easeOut }}
+        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[26rem] p-3 lg:static lg:z-auto lg:w-[25.5rem] lg:max-w-none lg:shrink-0 lg:p-4 lg:pl-0"
+      >
+        <div className="kap-card relative flex flex-1 flex-col overflow-hidden rounded-[1.4rem] shadow-lift">
+          {/* Close */}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close details"
+            className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-card/90 text-ink shadow-soft backdrop-blur transition-colors hover:bg-kapruka-card"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+
+          {base ? (
+            <DetailBody
+              base={base}
+              detail={product}
+              loading={loading}
+              error={error}
+              onAddToCart={onAddToCart}
+            />
+          ) : error ? (
+            <DetailError message={error} />
+          ) : (
+            <DetailError message="No details available." />
+          )}
+        </div>
+      </motion.aside>
+    </>
+  );
+}
+
+function DetailBody({
+  base,
+  detail,
+  loading,
+  error,
+  onAddToCart,
+}: {
+  base: KaprukaProduct;
+  detail: KaprukaProductDetail | null;
+  loading: boolean;
+  error: string | null;
+  onAddToCart: (line: CartLineInput) => void;
+}) {
+  const [imgError, setImgError] = useState(false);
+  const [weightIdx, setWeightIdx] = useState(0);
+  const [added, setAdded] = useState(false);
+
+  const gallery = detail?.images?.length ? detail.images : [base.image_url];
+  const image = gallery[0];
+  const showImage = Boolean(image) && !imgError;
+
+  const variants = detail?.variants ?? [];
+  // Only a real choice (2+ variants) is worth a selector; a lone "Default"
+  // variant isn't. When shown, the price tracks the chosen variant.
+  const hasChoice = variants.length > 1;
+
+  // When detail (and its variants) arrive, default the selection to the first
+  // in-stock variant rather than a possibly out-of-stock index 0.
+  useEffect(() => {
+    if (!hasChoice) return;
+    if (!variants[weightIdx]?.in_stock) {
+      const firstInStock = variants.findIndex((v) => v.in_stock);
+      if (firstInStock >= 0 && firstInStock !== weightIdx) {
+        setWeightIdx(firstInStock);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run on variant set change
+  }, [detail?.id, variants.length]);
+
+  const selectedVariant = hasChoice ? variants[weightIdx] : undefined;
+  const price = selectedVariant?.price ?? base.price;
+  const awaitingDetail = !detail && loading;
+
+  // Can add when the chosen variant is in stock (or, with no variants, the product).
+  const canAdd = hasChoice ? Boolean(selectedVariant?.in_stock) : base.in_stock;
+
+  const handleAdd = () => {
+    onAddToCart({
+      variantId: selectedVariant?.id ?? base.id,
+      productId: base.id,
+      name: base.name,
+      variantName: cartVariantName(selectedVariant),
+      unitPrice: price,
+      imageUrl: image ?? base.image_url ?? "",
+    });
+    setAdded(true);
+  };
+
+  return (
+    <>
+      <div className="scroll-soft flex-1 overflow-y-auto p-4 pb-2">
+        {/* Hero image */}
+        <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kapruka-purple-soft">
+          {showImage ? (
+            // eslint-disable-next-line @next/next/no-img-element -- raw MCP URL, never constructed
+            <img
+              src={image}
+              alt={base.name}
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-kapruka-purple/30">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-12 w-12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="M21 15l-5-5L5 21" />
+              </svg>
+            </div>
+          )}
+          {base.rating !== null && (
+            <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-kapruka-gold px-3 py-1.5 text-overline normal-case tracking-normal text-on-gold shadow-soft">
+              <StarIcon className="h-3 w-3 text-on-gold" />
+              {base.rating.toFixed(1)} rated
+            </span>
+          )}
+        </div>
+
+        {/* Name + category */}
+        <h2 className="mt-4 font-display text-heading leading-tight text-ink">
+          {base.name}
+        </h2>
+        {/* Category is unreliable (often a generic "General") — never show it. */}
+        {base.category?.name && base.category.name.toLowerCase() !== "general" && (
+          <p className="mt-1.5 text-caption text-muted-text">
+            {base.category.name}
+          </p>
+        )}
+
+        {/* Rating stars */}
+        {base.rating !== null && <StarRow rating={base.rating} />}
+
+        {/* Price (tracks selected variant) */}
+        <div className="mt-4 text-title font-semibold text-ink">
+          {formatPrice(price)}
+        </div>
+
+        {/* Description — the product's own field, not the SEO summary. */}
+        {detail?.description ? (
+          <p className="mt-3.5 line-clamp-[7] text-caption leading-relaxed text-muted-text">
+            {detail.description}
+          </p>
+        ) : awaitingDetail ? (
+          <div className="mt-4 animate-pulse space-y-2">
+            <div className="h-3 w-full rounded bg-kapruka-card-muted" />
+            <div className="h-3 w-11/12 rounded bg-kapruka-card-muted" />
+            <div className="h-3 w-4/5 rounded bg-kapruka-card-muted" />
+          </div>
+        ) : null}
+
+        {/* Variant selector — only when there's a genuine choice. */}
+        {hasChoice && (
+          <div className="mt-5">
+            <span className="text-caption font-semibold text-muted-text">
+              {variantGroupLabel(variants)}
+            </span>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {variants.map((v, i) => {
+                const on = i === weightIdx;
+                return (
+                  <button
+                    key={v.id ?? i}
+                    type="button"
+                    onClick={() => {
+                      setWeightIdx(i);
+                      setAdded(false);
+                    }}
+                    disabled={!v.in_stock}
+                    className={`rounded-xl border px-3.5 py-2 text-caption font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+                      on
+                        ? "border-kapruka-purple bg-kapruka-purple text-on-purple shadow-soft"
+                        : "border-kapruka-line bg-kapruka-card text-muted-text hover:border-kapruka-purple/30"
+                    }`}
+                  >
+                    {variantLabel(v, i)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* If the full lookup failed, the preview still stands — just note it. */}
+        {error && !detail && (
+          <p className="mt-4 text-caption text-muted-text">
+            Couldn&rsquo;t load full details — ask the concierge for more.
+          </p>
+        )}
+
+        {/* Delivery — neutral; real facts come from the concierge's check_delivery. */}
+        <div className="mt-5 flex items-center gap-3 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-4 py-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-kapruka-purple-soft text-kapruka-purple">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-[1.05rem] w-[1.05rem]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 7h11v8H3zM14 10h4l3 3v2h-7z" />
+              <circle cx="7" cy="18" r="1.6" />
+              <circle cx="17" cy="18" r="1.6" />
+            </svg>
+          </div>
+          <div className="flex flex-col leading-snug">
+            <span className="text-caption font-semibold text-ink">
+              Island-wide delivery
+            </span>
+            <span className="text-[0.72rem] text-muted-text">
+              Ask the concierge to check your city &amp; date.
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Add to bag — commits the selected variant to the cart. */}
+      <div className="border-t border-kapruka-line bg-kapruka-card p-4">
+        <button
+          type="button"
+          disabled={!canAdd}
+          onClick={handleAdd}
+          className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-kapruka-gold py-3.5 text-body font-semibold text-on-gold shadow-soft transition-all hover:bg-kapruka-gold-hover hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-[1.05rem] w-[1.05rem]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" />
+          </svg>
+          {!canAdd
+            ? "Out of stock"
+            : added
+              ? "Added to bag ✓"
+              : `Add to bag · ${formatPrice(price)}`}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * A readable variant label for the cart line: a real weight, else the variant
+ * name with any hex-colour segment dropped and the rest prettified
+ * ("GreyPrinted / XL" → "Grey Printed / XL"). Empty when there's no variant.
+ */
+function cartVariantName(v: KaprukaVariant | undefined): string {
+  if (!v) return "";
+  const weight = v.attributes?.weight?.trim();
+  if (weight && weight !== "0") return weight;
+  const name = v.name?.trim();
+  if (!name || name.toLowerCase() === "default") return "";
+  return name
+    .split("/")
+    .map((s) => s.trim())
+    .map((s) => (isHexColor(s) ? "" : prettify(s)))
+    .filter(Boolean)
+    .join(" / ");
+}
+
+/** Label the variant group by what actually varies (weight, else generic). */
+function variantGroupLabel(variants: KaprukaProductDetail["variants"]): string {
+  return variants.some((v) => v.attributes?.weight) ? "Weight" : "Options";
+}
+
+/** A readable variant label: a real name, else its weight, else a fallback. */
+function variantLabel(
+  v: KaprukaProductDetail["variants"][number],
+  i: number,
+): string {
+  const name = v.name?.trim();
+  if (name && name.toLowerCase() !== "default") return name;
+  if (v.attributes?.weight) return v.attributes.weight;
+  return `Option ${i + 1}`;
+}
+
+function StarRow({ rating }: { rating: number }) {
+  const rounded = Math.round(rating);
+  return (
+    <div className="mt-3 flex items-center gap-1.5">
+      <div className="flex items-center gap-0.5">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <StarIcon
+            key={i}
+            className={`h-3.5 w-3.5 ${
+              i < rounded ? "text-kapruka-gold" : "text-kapruka-line"
+            }`}
+          />
+        ))}
+      </div>
+      <span className="text-caption font-semibold text-ink">
+        {rating.toFixed(1)}
+      </span>
+    </div>
+  );
+}
+
+function StarIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className ?? "h-3.5 w-3.5"}
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 2l2.9 6.3 6.9.7-5.1 4.6 1.4 6.8L12 17.8 5.9 20.4l1.4-6.8L2.2 9l6.9-.7z" />
+    </svg>
+  );
+}
+
+function DetailError({ message }: { message: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-kapruka-card-muted text-muted-text">
+        <svg
+          viewBox="0 0 24 24"
+          className="h-6 w-6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 8v4M12 16h.01" />
+        </svg>
+      </div>
+      <p className="text-caption text-muted-text">{message}</p>
+    </div>
+  );
+}

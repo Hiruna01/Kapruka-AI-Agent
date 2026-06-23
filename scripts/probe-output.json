@@ -1,0 +1,232 @@
+→ MCP endpoint: https://mcp.kapruka.com/mcp
+
+=== initialize response ===
+HTTP 200 OK
+Mcp-Session-Id: f2e1f5b1b3a94fff934806dc399c95a4
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {
+      "experimental": {},
+      "prompts": {
+        "listChanged": false
+      },
+      "resources": {
+        "subscribe": false,
+        "listChanged": false
+      },
+      "tools": {
+        "listChanged": false
+      }
+    },
+    "serverInfo": {
+      "name": "kapruka_mcp",
+      "version": "1.27.0"
+    },
+    "instructions": "You are connected to the Kapruka MCP server, which provides read-only access to Kapruka.com — Sri Lanka's largest e-commerce platform. Use the available tools to search products, browse categories, and look up product details. This is a free public tier; treat results as cached for up to 30 minutes."
+  }
+}
+
+=== notifications/initialized ===
+HTTP 202 Accepted 
+
+=== kapruka_search_products inputSchema ===
+{
+  "$defs": {
+    "SearchProductsInput": {
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "description": "Search query (e.g. 'birthday cake', 'roses', 'chocolates for mom'). Min 3 characters, must contain specific terms (not stopwords only).",
+          "maxLength": 200,
+          "minLength": 3,
+          "title": "Q",
+          "type": "string"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filter by category name (e.g. 'Birthday', 'Cakes', 'Flowers'). Case-insensitive.",
+          "title": "Category"
+        },
+        "limit": {
+          "default": 10,
+          "description": "Number of results to return (1–50).",
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pagination cursor from a previous search response's 'next_cursor' field.",
+          "title": "Cursor"
+        },
+        "currency": {
+          "default": "LKR",
+          "description": "Price currency. Supported: LKR, USD, GBP, AUD, CAD, EUR",
+          "title": "Currency",
+          "type": "string"
+        },
+        "min_price": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum price (inclusive), in the requested currency.",
+          "title": "Min Price"
+        },
+        "max_price": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum price (inclusive), in the requested currency.",
+          "title": "Max Price"
+        },
+        "in_stock_only": {
+          "default": false,
+          "description": "If true, only return products currently in stock.",
+          "title": "In Stock Only",
+          "type": "boolean"
+        },
+        "sort": {
+          "default": "relevance",
+          "description": "Sort order: 'relevance' (default), 'price_asc', 'price_desc', 'newest', 'bestseller'.",
+          "title": "Sort",
+          "type": "string"
+        },
+        "include_stubs": {
+          "default": false,
+          "description": "If false (default), category landing pages (CATSYM entries, price=0) are filtered out.",
+          "title": "Include Stubs",
+          "type": "boolean"
+        },
+        "response_format": {
+          "default": "markdown",
+          "description": "'markdown' for human-readable output, 'json' for raw structured data.",
+          "title": "Response Format",
+          "type": "string"
+        }
+      },
+      "required": [
+        "q"
+      ],
+      "title": "SearchProductsInput",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "params": {
+      "$ref": "#/$defs/SearchProductsInput"
+    }
+  },
+  "required": [
+    "params"
+  ],
+  "title": "kapruka_search_productsArguments",
+  "type": "object"
+}
+
+=== tools/call → kapruka_search_products { params: { q: 'blender', limit: 3, response_format: 'json' } } ===
+HTTP 200 OK
+--- FULL RAW RESPONSE ---
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"results\": [\n    {\n      \"id\": \"EF_PC_ELEC0V3077POD00003P\",\n      \"name\": \"SONY WH-1000XM5 Wireless Headphones\",\n      \"summary\": \"specialGifts - Kpc, Kpcondemand, Electronics, Audioandhomeentertainment, Bluetoothspeakers ELECTRONICS Experience World-class Audio With The SONY WH-1000XM5, The Perfect Bluetooth Speakers Product ...\",\n      \"price\": {\n        \"amount\": 913000,\n        \"currency\": \"LKR\"\n      },\n      \"compare_at_price\": null,\n      \"in_stock\": true,\n      \"stock_level\": \"low\",\n      \"image_url\": \"https://static2.kapruka.com/product-image/width=330,quality=93,f=auto/https://partnercentral.kapruka.com/kapruka-pc/assets/images/product/pc01346/elec0v3077p00003/elec0v3077p00003_1.jpg\",\n      \"category\": {\n        \"id\": \"cat_general\",\n        \"name\": \"General\",\n        \"slug\": \"general\"\n      },\n      \"rating\": null,\n      \"ships_internationally\": true,\n      \"url\": \"https://www.kapruka.com/buyonline/sony-wh-1000xm5-wireless-headp/kid/ef_pc_elec0v3077pod00003p\"\n    },\n    {\n      \"id\": \"EF_PC_ELEC0V3077POD00003P\",\n      \"name\": \"SONY WH-1000XM5 Wireless Headphones\",\n      \"summary\": \"specialGifts - Kpc, Kpcondemand, Electronics, Audioandhomeentertainment, Bluetoothspeakers ELECTRONICS Experience World-class Audio With The SONY WH-1000XM5, The Perfect Bluetooth Speakers Product ...\",\n      \"price\": {\n        \"amount\": 913000,\n        \"currency\": \"LKR\"\n      },\n      \"compare_at_price\": null,\n      \"in_stock\": true,\n      \"stock_level\": \"low\",\n      \"image_url\": \"https://static2.kapruka.com/product-image/width=330,quality=93,f=auto/https://partnercentral.kapruka.com/kapruka-pc/assets/images/product/pc01346/elec0v3077p00003/elec0v3077p00003_1.jpg\",\n      \"category\": {\n        \"id\": \"cat_general\",\n        \"name\": \"General\",\n        \"slug\": \"general\"\n      },\n      \"rating\": null,\n      \"ships_internationally\": true,\n      \"url\": \"https://www.kapruka.com/buyonline/sony-wh-1000xm5-wireless-headp/kid/ef_pc_elec0v3077pod00003p\"\n    }\n  ],\n  \"next_cursor\": \"eyJ1IjoiTXc9PSIsInAiOjJ9\",\n  \"applied_filters\": {\n    \"q\": \"Head phone\",\n    \"limit\": 3,\n    \"in_stock_only\": true\n  }\n}"
+      }
+    ],
+    "structuredContent": {
+      "result": "{\n  \"results\": [\n    {\n      \"id\": \"EF_PC_ELEC0V3077POD00003P\",\n      \"name\": \"SONY WH-1000XM5 Wireless Headphones\",\n      \"summary\": \"specialGifts - Kpc, Kpcondemand, Electronics, Audioandhomeentertainment, Bluetoothspeakers ELECTRONICS Experience World-class Audio With The SONY WH-1000XM5, The Perfect Bluetooth Speakers Product ...\",\n      \"price\": {\n        \"amount\": 913000,\n        \"currency\": \"LKR\"\n      },\n      \"compare_at_price\": null,\n      \"in_stock\": true,\n      \"stock_level\": \"low\",\n      \"image_url\": \"https://static2.kapruka.com/product-image/width=330,quality=93,f=auto/https://partnercentral.kapruka.com/kapruka-pc/assets/images/product/pc01346/elec0v3077p00003/elec0v3077p00003_1.jpg\",\n      \"category\": {\n        \"id\": \"cat_general\",\n        \"name\": \"General\",\n        \"slug\": \"general\"\n      },\n      \"rating\": null,\n      \"ships_internationally\": true,\n      \"url\": \"https://www.kapruka.com/buyonline/sony-wh-1000xm5-wireless-headp/kid/ef_pc_elec0v3077pod00003p\"\n    },\n    {\n      \"id\": \"EF_PC_ELEC0V3077POD00003P\",\n      \"name\": \"SONY WH-1000XM5 Wireless Headphones\",\n      \"summary\": \"specialGifts - Kpc, Kpcondemand, Electronics, Audioandhomeentertainment, Bluetoothspeakers ELECTRONICS Experience World-class Audio With The SONY WH-1000XM5, The Perfect Bluetooth Speakers Product ...\",\n      \"price\": {\n        \"amount\": 913000,\n        \"currency\": \"LKR\"\n      },\n      \"compare_at_price\": null,\n      \"in_stock\": true,\n      \"stock_level\": \"low\",\n      \"image_url\": \"https://static2.kapruka.com/product-image/width=330,quality=93,f=auto/https://partnercentral.kapruka.com/kapruka-pc/assets/images/product/pc01346/elec0v3077p00003/elec0v3077p00003_1.jpg\",\n      \"category\": {\n        \"id\": \"cat_general\",\n        \"name\": \"General\",\n        \"slug\": \"general\"\n      },\n      \"rating\": null,\n      \"ships_internationally\": true,\n      \"url\": \"https://www.kapruka.com/buyonline/sony-wh-1000xm5-wireless-headp/kid/ef_pc_elec0v3077pod00003p\"\n    }\n  ],\n  \"next_cursor\": \"eyJ1IjoiTXc9PSIsInAiOjJ9\",\n  \"applied_filters\": {\n    \"q\": \"Head phone\",\n    \"limit\": 3,\n    \"in_stock_only\": true\n  }\n}"
+    },
+    "isError": false
+  }
+}
+
+--- decoded content[0].text (embedded JSON) ---
+{
+  "results": [
+    {
+      "id": "EF_PC_ELEC0V3077POD00003P",
+      "name": "SONY WH-1000XM5 Wireless Headphones",
+      "summary": "specialGifts - Kpc, Kpcondemand, Electronics, Audioandhomeentertainment, Bluetoothspeakers ELECTRONICS Experience World-class Audio With The SONY WH-1000XM5, The Perfect Bluetooth Speakers Product ...",
+      "price": {
+        "amount": 913000,
+        "currency": "LKR"
+      },
+      "compare_at_price": null,
+      "in_stock": true,
+      "stock_level": "low",
+      "image_url": "https://static2.kapruka.com/product-image/width=330,quality=93,f=auto/https://partnercentral.kapruka.com/kapruka-pc/assets/images/product/pc01346/elec0v3077p00003/elec0v3077p00003_1.jpg",
+      "category": {
+        "id": "cat_general",
+        "name": "General",
+        "slug": "general"
+      },
+      "rating": null,
+      "ships_internationally": true,
+      "url": "https://www.kapruka.com/buyonline/sony-wh-1000xm5-wireless-headp/kid/ef_pc_elec0v3077pod00003p"
+    },
+    {
+      "id": "EF_PC_ELEC0V3077POD00003P",
+      "name": "SONY WH-1000XM5 Wireless Headphones",
+      "summary": "specialGifts - Kpc, Kpcondemand, Electronics, Audioandhomeentertainment, Bluetoothspeakers ELECTRONICS Experience World-class Audio With The SONY WH-1000XM5, The Perfect Bluetooth Speakers Product ...",
+      "price": {
+        "amount": 913000,
+        "currency": "LKR"
+      },
+      "compare_at_price": null,
+      "in_stock": true,
+      "stock_level": "low",
+      "image_url": "https://static2.kapruka.com/product-image/width=330,quality=93,f=auto/https://partnercentral.kapruka.com/kapruka-pc/assets/images/product/pc01346/elec0v3077p00003/elec0v3077p00003_1.jpg",
+      "category": {
+        "id": "cat_general",
+        "name": "General",
+        "slug": "general"
+      },
+      "rating": null,
+      "ships_internationally": true,
+      "url": "https://www.kapruka.com/buyonline/sony-wh-1000xm5-wireless-headp/kid/ef_pc_elec0v3077pod00003p"
+    }
+  ],
+  "next_cursor": "eyJ1IjoiTXc9PSIsInAiOjJ9",
+  "applied_filters": {
+    "q": "Head phone",
+    "limit": 3,
+    "in_stock_only": true
+  }
+}
