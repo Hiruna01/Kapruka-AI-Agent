@@ -95,11 +95,11 @@ const config: Config = {
         "3xl": "1.75rem",
       },
       boxShadow: {
-        // Soft, neutral, low-opacity shadows — Apple-like depth, not a purple cast.
-        soft: "0 1px 2px rgb(20 19 28 / 0.04), 0 4px 12px rgb(20 19 28 / 0.05)",
-        card: "0 1px 2px rgb(20 19 28 / 0.04), 0 8px 24px rgb(20 19 28 / 0.06)",
-        lift: "0 2px 8px rgb(20 19 28 / 0.06), 0 18px 40px rgb(20 19 28 / 0.10)",
-        glow: "0 6px 18px rgb(245 166 35 / 0.26)", // restrained gold CTA glow
+        // Soft, neutral, low-opacity shadows. Borders do more of the visual work.
+        soft: "0 1px 2px rgb(20 19 28 / 0.035), 0 3px 8px rgb(20 19 28 / 0.035)",
+        card: "0 1px 2px rgb(20 19 28 / 0.035), 0 6px 18px rgb(20 19 28 / 0.045)",
+        lift: "0 2px 6px rgb(20 19 28 / 0.045), 0 12px 28px rgb(20 19 28 / 0.07)",
+        glow: "0 5px 14px rgb(245 166 35 / 0.18)", // restrained gold CTA glow
       },
       maxWidth: {
         conversation: "46.875rem", // 750px — perfect reading measure for the chat canvas

@@ -86,7 +86,7 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-y-0 left-0 z-50 flex shrink-0 overflow-hidden [--sidebar-width:min(84vw,320px)] lg:relative lg:z-auto lg:[--sidebar-width:252px]"
     >
-      <div className="flex h-full w-[min(84vw,320px)] flex-col bg-gradient-to-b from-kapruka-purple to-kapruka-purple-deep px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] lg:w-[252px] lg:pb-5 lg:pt-6">
+      <div className="flex h-full w-[min(84vw,320px)] flex-col border-r border-kapruka-line bg-kapruka-card/82 px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] shadow-none backdrop-blur-xl lg:w-[252px] lg:pb-5 lg:pt-6">
         {/* Brand + collapse toggle */}
         <div className="flex items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-3">
@@ -94,13 +94,13 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
             <img
               src="/kapruka-logo.png"
               alt="Kapruka"
-              className="h-9 w-9 shrink-0 rounded-[10px] object-cover shadow-soft ring-1 ring-white/15"
+              className="h-9 w-9 shrink-0 rounded-[10px] object-cover ring-1 ring-kapruka-line"
             />
             <div className="flex flex-col leading-none">
-              <span className="font-display text-[1.05rem] font-semibold tracking-tight text-on-purple">
+              <span className="font-display text-[1.05rem] font-semibold tracking-tight text-kapruka-purple">
                 Kapruka
               </span>
-              <span className="mt-1 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-on-purple-muted">
+              <span className="mt-1 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted-text">
                 Concierge
               </span>
             </div>
@@ -110,7 +110,7 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
             onClick={onCollapse}
             title="Hide sidebar"
             aria-label="Hide sidebar"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-on-purple-muted transition-colors hover:bg-white/10 hover:text-on-purple"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-text transition-colors hover:bg-kapruka-purple-soft hover:text-kapruka-purple"
           >
             <PanelIcon />
           </button>
@@ -120,7 +120,7 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
         <button
           type="button"
           onClick={onNewConversation}
-          className="mt-6 flex w-full items-center gap-2.5 rounded-xl bg-kapruka-gold px-3.5 py-2.5 text-caption font-semibold text-on-gold shadow-soft transition-all hover:bg-kapruka-gold-hover hover:shadow-glow"
+          className="mt-6 flex w-full items-center gap-2.5 rounded-xl border border-kapruka-gold/35 bg-kapruka-gold px-3.5 py-2.5 text-caption font-semibold text-on-gold shadow-none transition-colors hover:bg-kapruka-gold-hover"
         >
           <Glyph>
             <path d="M12 5v14M5 12h14" />
@@ -138,14 +138,14 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
               title={item.active ? undefined : "Coming soon"}
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-caption transition-colors ${
                 item.active
-                  ? "bg-white/15 font-semibold text-on-purple"
-                  : "font-medium text-on-purple-muted hover:bg-white/10 hover:text-on-purple"
+                  ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
+                  : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple"
               }`}
             >
               <Glyph>{item.icon}</Glyph>
               <span className="flex-1 text-left">{item.label}</span>
               {item.badge && (
-                <span className="rounded-full bg-white/20 px-2 py-0.5 text-[0.65rem] font-semibold text-on-purple">
+                <span className="rounded-full bg-kapruka-purple-soft px-2 py-0.5 text-[0.65rem] font-semibold text-kapruka-purple">
                   {item.badge}
                 </span>
               )}
@@ -155,7 +155,7 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
 
         {/* Recents (decorative) */}
         <div className="mt-6 px-2">
-          <span className="text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-on-purple-muted">
+          <span className="text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted-text">
             Recent
           </span>
         </div>
@@ -165,7 +165,7 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
               key={r}
               type="button"
               title="Coming soon"
-              className="truncate rounded-lg px-3 py-2 text-left text-caption text-on-purple-muted transition-colors hover:bg-white/10 hover:text-on-purple"
+              className="truncate rounded-lg px-3 py-2 text-left text-caption text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
             >
               {r}
             </button>
@@ -173,13 +173,13 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
         </nav>
 
         {/* Profile (decorative demo identity) */}
-        <div className="mt-auto flex items-center gap-3 border-t border-white/15 pt-4">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-caption font-semibold text-on-purple ring-1 ring-white/20">
+        <div className="mt-auto flex items-center gap-3 border-t border-kapruka-line pt-4">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple-soft text-caption font-semibold text-kapruka-purple ring-1 ring-kapruka-line">
             A
           </div>
           <div className="flex flex-col leading-tight">
-            <span className="text-caption font-semibold text-on-purple">Amara P.</span>
-            <span className="text-[0.7rem] text-on-purple-muted">Premium member</span>
+            <span className="text-caption font-semibold text-ink">Amara P.</span>
+            <span className="text-[0.7rem] text-muted-text">Premium member</span>
           </div>
         </div>
       </div>

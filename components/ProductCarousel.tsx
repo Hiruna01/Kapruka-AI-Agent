@@ -72,7 +72,7 @@ export default function ProductCarousel({
         variants={container}
         initial="hidden"
         animate="show"
-        className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-3 py-2 sm:-mx-1 sm:gap-3.5 sm:px-1"
+        className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-[calc((100vw-min(78vw,19rem))/2)] py-2 sm:-mx-1 sm:gap-3.5 sm:px-1"
       >
         {products.map((product) => (
           <ProductCard

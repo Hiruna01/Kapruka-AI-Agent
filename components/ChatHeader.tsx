@@ -8,7 +8,7 @@ interface ChatHeaderProps {
   cartCount: number;
   /** Opens the cart drawer. */
   onOpenCart: () => void;
-  /** True when the left sidebar is collapsed — shows the open button. */
+  /** True when the left sidebar is collapsed. */
   sidebarHidden?: boolean;
   /** Re-opens the collapsed left sidebar. */
   onOpenSidebar?: () => void;
@@ -33,38 +33,22 @@ export default function ChatHeader({
       className="flex shrink-0 items-center justify-between gap-2 border-b border-kapruka-line bg-kapruka-bg/70 px-3 py-2.5 backdrop-blur-xl sm:px-7 sm:py-3.5"
     >
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        {/* Open sidebar — shown when the rail is collapsed */}
-        {sidebarHidden && (
-          <button
-            type="button"
-            onClick={onOpenSidebar}
-            title="Open sidebar"
-            aria-label="Open sidebar"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-kapruka-line bg-kapruka-card text-muted-text transition-colors hover:border-kapruka-purple/25 hover:text-kapruka-purple"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-[1.15rem] w-[1.15rem]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <line x1="9" y1="4" x2="9" y2="20" />
-            </svg>
-          </button>
-        )}
-
-        {/* Brand mark — only when the sidebar is hidden */}
-        {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-        <img
-          src="/kapruka-logo.png"
-          alt="Kapruka"
-          className="h-8 w-8 shrink-0 rounded-[9px] object-cover shadow-soft lg:hidden"
-        />
+        <button
+          type="button"
+          onClick={onOpenSidebar}
+          title="Open sidebar"
+          aria-label="Open sidebar"
+          className={`shrink-0 rounded-[9px] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 ${
+            sidebarHidden ? "block" : "block lg:hidden"
+          }`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
+          <img
+            src="/kapruka-logo.png"
+            alt="Kapruka"
+            className="h-8 w-8 rounded-[9px] object-cover shadow-soft"
+          />
+        </button>
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="truncate whitespace-nowrap font-display text-[0.9rem] font-semibold tracking-tight text-ink sm:text-[0.98rem]">
             Shopping concierge

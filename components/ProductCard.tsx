@@ -59,7 +59,7 @@ export default function ProductCard({
         }
       }}
       aria-label={`View details for ${product.name}`}
-      className={`group flex w-[78vw] max-w-[19rem] shrink-0 cursor-pointer select-none snap-start flex-col overflow-hidden rounded-2xl bg-kapruka-card text-left transition-shadow duration-300 sm:w-[16.5rem] ${
+      className={`group flex w-[78vw] max-w-[19rem] shrink-0 cursor-pointer select-none snap-center flex-col overflow-hidden rounded-2xl bg-kapruka-card text-left transition-shadow duration-300 sm:w-[16.5rem] sm:snap-start ${
         isSelected
           ? "shadow-lift ring-[1.5px] ring-kapruka-purple"
           : "border border-kapruka-line/70 shadow-soft hover:shadow-lift"

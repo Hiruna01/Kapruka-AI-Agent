@@ -30,10 +30,10 @@
   --kap-on-gold: 43 30 92; /* #2B1E5C deep purple text on gold */
 
   /* Surfaces — clean, soft off-white. Cool neutral, "Silicon Valley" minimal. */
-  --kap-bg: 249 249 251; /* #F9F9FB clean soft off-white page */
+  --kap-bg: 250 248 243; /* #FAF8F3 warm off-white page */
   --kap-card: 255 255 255; /* #FFFFFF cards / panels */
-  --kap-card-muted: 249 250 251; /* #F9FAFB subtle neutral fills */
-  --kap-line: 235 236 239; /* #EBECEF thin light-gray hairline */
+  --kap-card-muted: 248 246 241; /* #F8F6F1 subtle warm fills */
+  --kap-line: 232 228 219; /* #E8E4DB soft warm hairline */
 
   /* Text — dark charcoal + muted slate for high legibility. */
   --kap-ink: 26 26 30; /* #1A1A1E dark charcoal, primary text */
