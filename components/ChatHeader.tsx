@@ -30,9 +30,9 @@ export default function ChatHeader({
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="flex shrink-0 items-center justify-between border-b border-kapruka-line bg-kapruka-bg/70 px-5 py-3.5 backdrop-blur-xl sm:px-7"
+      className="flex shrink-0 items-center justify-between gap-2 border-b border-kapruka-line bg-kapruka-bg/70 px-3 py-2.5 backdrop-blur-xl sm:px-7 sm:py-3.5"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {/* Open sidebar — shown when the rail is collapsed */}
         {sidebarHidden && (
           <button
@@ -65,11 +65,11 @@ export default function ChatHeader({
           alt="Kapruka"
           className="h-8 w-8 shrink-0 rounded-[9px] object-cover shadow-soft lg:hidden"
         />
-        <div className="flex flex-col leading-tight">
-          <span className="font-display text-[0.98rem] font-semibold tracking-tight text-ink">
+        <div className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate whitespace-nowrap font-display text-[0.9rem] font-semibold tracking-tight text-ink sm:text-[0.98rem]">
             Shopping concierge
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-caption text-muted-text">
+          <span className="mt-0.5 hidden items-center gap-1.5 text-caption text-muted-text sm:flex">
             <span className="relative flex h-1.5 w-1.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -79,7 +79,7 @@ export default function ChatHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex shrink-0 items-center gap-2">
       {/* Bag button — opens the cart drawer, with a live item-count badge */}
       <button
         type="button"

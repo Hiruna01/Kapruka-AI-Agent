@@ -80,9 +80,9 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Left rail visibility — collapsible (ChatGPT-style). On mobile it behaves as
-  // an overlay drawer; on desktop it keeps the existing rail behavior.
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Left rail visibility — hidden by default on mobile, open by default on
+  // desktop. On mobile it behaves as an overlay drawer.
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Shopping cart — the single source of truth. Client-side only; reaches the
   // MCP only at checkout. Persists across "New conversation" (it's the bag,
@@ -580,6 +580,14 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     setDetailLoading(false);
   }, []);
 
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const syncSidebar = () => setSidebarOpen(desktop.matches);
+    syncSidebar();
+    desktop.addEventListener("change", syncSidebar);
+    return () => desktop.removeEventListener("change", syncSidebar);
+  }, []);
+
   const newConversation = useCallback(() => {
     setMessages([]);
     setError(null);
@@ -596,6 +604,13 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     pendingReceipt.current = null;
     closeDetail();
   }, [closeDetail]);
+
+  const handleNewConversation = useCallback(() => {
+    newConversation();
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      setSidebarOpen(false);
+    }
+  }, [newConversation]);
 
   const panelOpen = selectedId !== null;
 
@@ -618,7 +633,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         {sidebarOpen && (
           <Sidebar
             key="sidebar"
-            onNewConversation={newConversation}
+            onNewConversation={handleNewConversation}
             onCollapse={() => setSidebarOpen(false)}
           />
         )}

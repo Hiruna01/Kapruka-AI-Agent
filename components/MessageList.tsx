@@ -124,12 +124,12 @@ export default function MessageList({
   }, [messages, isLoading, error]);
 
   return (
-    <div className="scroll-soft flex-1 overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-conversation flex-col px-4 sm:px-6">
+    <div className="scroll-soft flex-1 overflow-x-hidden overflow-y-auto">
+      <div className="mx-auto flex min-h-full w-full max-w-conversation flex-col px-3 sm:px-6">
         {!hasMessages && !isLoading ? (
           <EmptyState onSuggestion={onSuggestion} />
         ) : (
-          <div className="flex flex-col gap-8 py-8">
+          <div className="flex flex-col gap-6 py-5 pb-8 sm:gap-8 sm:py-8">
             <AnimatePresence initial={false}>
               {messages.map((m) => (
                 <MessageRow
@@ -223,14 +223,14 @@ function MessageRow({
         {!isUser && <Avatar />}
 
         <div
-          className={`flex max-w-[85%] flex-col gap-2 sm:max-w-[78%] ${
+          className={`flex max-w-[88%] flex-col gap-2 sm:max-w-[78%] ${
             isUser ? "items-end" : "items-start"
           }`}
         >
           {isUser
             ? hasText && (
                 // User voice — a strong, high-contrast purple anchor on the right.
-                <div className="rounded-3xl rounded-br-lg bg-kapruka-purple px-4 py-2.5 text-body text-on-purple shadow-soft">
+                <div className="rounded-3xl rounded-br-lg bg-kapruka-purple px-4 py-2.5 text-[0.95rem] text-on-purple shadow-soft sm:text-body">
                   <p className="whitespace-pre-wrap leading-relaxed">
                     {displayText}
                   </p>
@@ -271,8 +271,8 @@ function MessageRow({
             transition={{ duration: 0.4, ease: easeOut }}
             className="sm:pl-11"
           >
-            <div className="mb-2.5 flex items-baseline justify-between gap-3">
-              <h3 className="font-display text-subheading font-semibold text-ink">
+            <div className="mb-1.5 flex items-baseline justify-between gap-3 sm:mb-2.5">
+              <h3 className="font-display text-[1.05rem] font-semibold text-ink sm:text-subheading">
                 Handpicked for you
               </h3>
               <span className="shrink-0 text-caption text-ink-faint">
@@ -336,7 +336,7 @@ function MessageRow({
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const typed = useTypewriter(text, streaming);
   return (
-    <div className="px-0.5 pt-0.5 text-base leading-relaxed text-slate-800">
+    <div className="px-0.5 pt-0.5 text-[0.95rem] leading-relaxed text-slate-800 sm:text-base">
       <Markdown>{typed}</Markdown>
     </div>
   );
@@ -349,7 +349,7 @@ function Avatar() {
     <img
       src="/kapruka-logo.png"
       alt="Kapruka concierge"
-      className="mt-0.5 h-8 w-8 shrink-0 rounded-xl object-cover shadow-soft ring-1 ring-kapruka-line"
+      className="mt-0.5 h-7 w-7 shrink-0 rounded-xl object-cover shadow-soft ring-1 ring-kapruka-line sm:h-8 sm:w-8"
     />
   );
 }
@@ -492,7 +492,7 @@ const SUGGESTIONS = [
 
 function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center py-7 text-center sm:py-16">
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -503,7 +503,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         <img
           src="/kapruka-logo.png"
           alt="Kapruka"
-          className="h-16 w-16 object-cover"
+          className="h-12 w-12 object-cover sm:h-16 sm:w-16"
         />
       </motion.div>
 
@@ -511,7 +511,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
-        className="mt-7 font-display text-display text-ink"
+        className="mt-5 font-display text-[2.35rem] leading-[0.98] text-ink sm:mt-7 sm:text-display"
       >
         How can I help you
         <br />
@@ -522,13 +522,13 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.16, ease: easeOut }}
-        className="mt-3 max-w-md text-balance text-body-lg text-muted-text"
+        className="mt-3 max-w-[21rem] text-balance text-[1.05rem] leading-relaxed text-muted-text sm:max-w-md sm:text-body-lg"
       >
         Gifts, flowers, cakes and more — from Kapruka, Sri Lanka&rsquo;s largest
         online store. Just ask.
       </motion.p>
 
-      <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className="mt-6 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:mt-8 sm:grid-cols-2">
         {SUGGESTIONS.map((s, i) => (
           <motion.button
             key={s.text}
@@ -537,12 +537,14 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.24 + i * 0.06, ease: easeOut }}
-            className="kap-card kap-card-interactive group flex items-center gap-3 px-4 py-3 text-left"
+            className={`kap-card kap-card-interactive group items-center gap-3 px-4 py-3 text-left ${
+              i > 1 ? "hidden sm:flex" : "flex"
+            }`}
           >
-            <span className="text-lg" aria-hidden>
+            <span className="text-base sm:text-lg" aria-hidden>
               {s.icon}
             </span>
-            <span className="text-body text-ink transition-colors group-hover:text-kapruka-purple">
+            <span className="text-[0.95rem] text-ink transition-colors group-hover:text-kapruka-purple sm:text-body">
               {s.text}
             </span>
           </motion.button>

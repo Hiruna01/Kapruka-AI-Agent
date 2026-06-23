@@ -39,7 +39,8 @@ export default function AccountMenu() {
           type="button"
           onClick={() => setDialogOpen(true)}
           disabled={loading}
-          className="flex h-9 items-center gap-1.5 rounded-full border border-kapruka-line bg-kapruka-card px-3.5 text-caption font-semibold text-ink transition-colors hover:border-kapruka-purple/25 hover:text-kapruka-purple disabled:opacity-50"
+          aria-label="Sign in"
+          className="flex h-9 w-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-kapruka-line bg-kapruka-card text-caption font-semibold text-ink transition-colors hover:border-kapruka-purple/25 hover:text-kapruka-purple disabled:opacity-50 sm:w-auto sm:px-3.5"
         >
           <svg
             viewBox="0 0 24 24"
@@ -54,7 +55,7 @@ export default function AccountMenu() {
             <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
             <circle cx="12" cy="7" r="4" />
           </svg>
-          Sign in
+          <span className="hidden sm:inline">Sign in</span>
         </button>
         <AuthDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
       </>

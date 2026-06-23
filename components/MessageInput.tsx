@@ -56,12 +56,12 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-      className="sticky bottom-0 z-20 border-t border-kapruka-line/70 bg-kapruka-bg/80 backdrop-blur-xl"
+      className="sticky bottom-0 z-20 border-t border-kapruka-line/70 bg-kapruka-bg/85 backdrop-blur-xl"
     >
-      <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.875rem)] pt-3.5 sm:px-6">
+      <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 sm:px-6 sm:pb-[calc(env(safe-area-inset-bottom)+0.875rem)] sm:pt-3.5">
         <form
           onSubmit={handleSubmit}
-          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-2 pl-4 shadow-card transition-all focus-within:border-kapruka-purple/25 focus-within:shadow-lift"
+          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-1.5 pl-4 shadow-card transition-all focus-within:border-kapruka-purple/25 focus-within:shadow-lift sm:p-2 sm:pl-4"
         >
           <textarea
             ref={textareaRef}
@@ -74,7 +74,7 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
             onKeyDown={handleKeyDown}
             placeholder="Message your concierge…"
             aria-label="Message your concierge"
-            className="scroll-soft max-h-40 flex-1 resize-none bg-transparent py-2 text-body leading-relaxed text-ink outline-none placeholder:text-ink-faint"
+            className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-[0.98rem] leading-relaxed text-ink outline-none placeholder:text-ink-faint sm:max-h-40 sm:text-body"
           />
 
           <button
@@ -106,7 +106,7 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
           </button>
         </form>
 
-        <p className="mt-2 text-center text-[11px] leading-tight text-ink-faint">
+        <p className="mt-2 text-center text-[10px] leading-tight text-ink-faint sm:text-[11px]">
           Concierge can make mistakes. Verify important details before ordering.
         </p>
       </div>

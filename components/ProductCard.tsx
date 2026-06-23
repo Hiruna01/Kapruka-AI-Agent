@@ -59,7 +59,7 @@ export default function ProductCard({
         }
       }}
       aria-label={`View details for ${product.name}`}
-      className={`group flex w-[16rem] shrink-0 cursor-pointer select-none snap-start flex-col overflow-hidden rounded-2xl bg-kapruka-card text-left transition-shadow duration-300 sm:w-[16.5rem] ${
+      className={`group flex w-[78vw] max-w-[19rem] shrink-0 cursor-pointer select-none snap-start flex-col overflow-hidden rounded-2xl bg-kapruka-card text-left transition-shadow duration-300 sm:w-[16.5rem] ${
         isSelected
           ? "shadow-lift ring-[1.5px] ring-kapruka-purple"
           : "border border-kapruka-line/70 shadow-soft hover:shadow-lift"
@@ -68,7 +68,7 @@ export default function ProductCard({
       {/* Image — generous portrait ratio on a consistent neutral surface, with a
           blur-up skeleton so cards never flash empty. Rendered EXACTLY as the MCP
           provided it; never rewritten or constructed. */}
-      <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-kapruka-line bg-kapruka-card-muted">
+      <div className="relative aspect-[5/4] w-full overflow-hidden border-b border-kapruka-line bg-kapruka-card-muted sm:aspect-[4/5]">
         {showImage && !imgLoaded && (
           <div className="absolute inset-0 animate-pulse bg-kapruka-card-muted" />
         )}
@@ -108,7 +108,7 @@ export default function ProductCard({
 
       {/* Body — summary + category are deliberately never rendered (category is
           unreliable per our data rules; summary is SEO soup). */}
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex flex-1 flex-col p-3.5 sm:p-4">
         {/* Trust signal — a real rating when we have one (gold is reserved for
             this micro-accent now that the CTA is charcoal). */}
         {product.rating !== null && (
@@ -120,15 +120,15 @@ export default function ProductCard({
           </div>
         )}
 
-        <h3 className="line-clamp-2 min-h-[2.75rem] text-[1.05rem] font-semibold leading-snug tracking-[-0.01em] text-ink transition-colors group-hover:text-kapruka-purple">
+        <h3 className="line-clamp-2 min-h-[2.35rem] text-[0.98rem] font-semibold leading-snug text-ink transition-colors group-hover:text-kapruka-purple sm:min-h-[2.75rem] sm:text-[1.05rem]">
           {product.name}
         </h3>
 
-        <div className="mt-auto flex flex-col gap-2.5 pt-3.5">
+        <div className="mt-auto flex flex-col gap-2 pt-3 sm:gap-2.5 sm:pt-3.5">
           {/* Price — the focal point, high-contrast charcoal (size + weight carry
               hierarchy, not colour). */}
           <div className="flex items-baseline gap-2">
-            <span className="text-[1.4rem] font-bold leading-none tracking-tight text-ink">
+            <span className="text-[1.25rem] font-bold leading-none tracking-tight text-ink sm:text-[1.4rem]">
               {formatPrice(product.price)}
             </span>
             {hasDiscount && (
@@ -170,7 +170,7 @@ export default function ProductCard({
               });
               setAdded(true);
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-caption font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-[0.78rem] font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text sm:text-caption"
           >
             <BagIcon />
             {added ? "Added to bag ✓" : "Add to bag"}

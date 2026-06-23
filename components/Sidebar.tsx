@@ -81,12 +81,12 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
   return (
     <motion.aside
       initial={{ width: 0, opacity: 0 }}
-      animate={{ width: 252, opacity: 1 }}
+      animate={{ width: "var(--sidebar-width)", opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed inset-y-0 left-0 z-50 flex shrink-0 overflow-hidden lg:relative lg:z-auto"
+      className="fixed inset-y-0 left-0 z-50 flex shrink-0 overflow-hidden [--sidebar-width:min(84vw,320px)] lg:relative lg:z-auto lg:[--sidebar-width:252px]"
     >
-      <div className="flex h-full w-[252px] flex-col bg-gradient-to-b from-kapruka-purple to-kapruka-purple-deep px-3 pb-5 pt-6">
+      <div className="flex h-full w-[min(84vw,320px)] flex-col bg-gradient-to-b from-kapruka-purple to-kapruka-purple-deep px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] lg:w-[252px] lg:pb-5 lg:pt-6">
         {/* Brand + collapse toggle */}
         <div className="flex items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-3">
