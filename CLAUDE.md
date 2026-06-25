@@ -88,10 +88,11 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   `globals.css` + `tailwind.config.ts` (premium, minimalist "SV" aesthetic; gold reserved for transactional
   CTAs). Fonts: **Plus Jakarta Sans** (body/UI, geometric) + **Fraunces** (display headers) via `next/font`.
   Brand mark = `public/kapruka-logo.png` everywhere (header, hero, in-chat assistant avatar).
-- **Bubble-less chat:** the assistant's textual voice flows directly on the canvas (no card/bubble),
-  left-aligned next to the logo avatar; the user's voice stays in a high-contrast purple bubble on the right.
+- **Chat bubbles:** the assistant's prose sits in a **white card bubble** (`AssistantText` in `MessageList`:
+  `bg-kapruka-card` + hairline + `shadow-soft`, `rounded-bl-lg` tail toward the avatar) that hugs (`w-fit`) and
+  grows with the streamed text; the user's voice stays in a high-contrast purple bubble on the right.
   Center chat column is a 750px reading measure (`max-w-conversation`), generous `gap-8`/`py-8` between turns.
-  Utility surfaces (thinking dots, `AgentActivity`, tool I/O) remain subtle cards — only the AI prose is de-bubbled.
+  Utility surfaces (thinking dots, `AgentActivity`, tool I/O) remain subtle cards.
   **Ordered turn rendering:** the assistant's prose is split around the carousel — INTRO (streamed before the
   search) renders above the products, RECOMMENDATION (streamed after) below them. `ChatContainer` freezes the split
   at `message.introLength` (raw-content index, set when the first product-bearing tool result lands); `MessageRow`
@@ -99,12 +100,25 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   pay-link/tool-I/O, each fading up in place (no reflow). Intro and body each own a `useTypewriter` (`AssistantText`)
   so the intro freezes when the cards land and the recommendation types in below. System prompt nudges the agent to
   lead with a one-line intro BEFORE searching and give its specific pick AFTER the cards.
-- **3-pane app shell** (`ChatContainer` = shell + state owner): a **purple-gradient** `Sidebar` (left,
-  light-on-purple text, gold "New conversation" CTA), center chat (`ChatHeader` + `MessageList` +
-  `MessageInput`), right `ProductDetailPanel`. Sidebar nav/recents/profile are **decorative**; the live
-  controls are "New conversation" and a **ChatGPT-style collapse toggle** — `sidebarOpen` state in
-  `ChatContainer` slides the rail (AnimatePresence width 0↔252), re-opened from a panel button in `ChatHeader`
-  (`sidebarHidden`/`onOpenSidebar`, lg-only). Mobile: sidebar hidden, panel = drawer.
+- **Welcome screen** (`EmptyState` in `MessageList`): centered logo hero with a **personal, present** greeting.
+  `CyclingGreeting` rotates multilingual welcomes (`ආයුබොවන් → Welcome → नमस्ते → வணக்கம்`) with a soft 3D
+  `rotateX` tilt (`AnimatePresence mode="popLayout"`, ~0.85s eased; honors reduced-motion); the signed-in name
+  (`useAuth().displayName`) is appended as a **STATIC sibling** that never re-animates, ending with `!`. Time of
+  day from the Asia/Colombo clock drives the sub-question. Four **merchandised** entry tiles (custom stroked
+  icons, **NO emoji**); the last tile is **memory-aware** (signed-in → "Reorder from your history" firing the
+  order-history recall intent, else "Treat yourself"). `MessageInput` has a rotating multilingual placeholder.
+- **3-pane app shell** (`ChatContainer` = shell + state owner): a **light/white** `Sidebar` (left), center chat
+  (`ChatHeader` + `MessageList` + `MessageInput`), right `ProductDetailPanel`. **The sidebar is honest** (no
+  decorative nav/recents/badges/fake profile): `New conversation` is a brand-**purple** button (gold reserved for
+  the checkout CTA ONLY); nav items fire REAL concierge actions via an `onPrompt` seam (Discover = home/new chat,
+  "Gift ideas" + "Track an order" send prompts); the footer is **auth-aware** (`useAuth` + `AuthDialog` — signed-in
+  shows the real name + sign-out, anonymous shows "Sign in · Save your chats"). Collapse toggle slides the rail
+  (AnimatePresence width 0↔252), re-opened from `ChatHeader` (`sidebarHidden`/`onOpenSidebar`, lg-only). Mobile:
+  a **SOLID white drawer** overlay (no translucency/blur) over a dimmed backdrop; product panel = drawer.
+- **`ChatHeader`:** NO fake status line (removed the green "online" pip + "Curating for you · Sri Lanka"); a live
+  **mode chip** `Self-shopping ⇄ Gifting` driven by `detectMode` (`lib/mode.ts`, pure/client-safe — scans recent
+  user turns for recipient/occasion cues incl. Sinhala/Tanglish; gifting is accented). Title de-duplicated to
+  "Concierge", **mobile-only** (the sidebar carries the brand on desktop). Bag button + `AccountMenu` unchanged.
 - **`/api/chat` STREAMS** (`client.beta.messages.stream`) newline-delimited-JSON `ChatStreamEvent`s
   (`lib/types.ts`): `text` deltas, `tool_use` (with a human label from `lib/activity.ts`), whole
   `tool_result`, `pay_link`, `done`/`error`. `ChatContainer` reads the stream into a streaming
@@ -135,6 +149,8 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   `draftOrder` (create_order shape), two editors. Honest totals (subtotal always; fee only if the picker
   resolved one, else "calculated at checkout"); explicit **"Create pay link"** gate (or chat checkout after
   an explicit confirmation); success → shared `PayLinkCallout`. City field = **query-as-you-type** autocomplete.
+  The pay-link success view has an **Edit order** action (`onEditOrder`, required prop on `CheckoutPanel`/
+  `PayLinkCallout`; `ChatContainer` wires it to `() => setOrderResult(null)`, reopening the editable form).
 - **Delivery** (`DeliveryDatePicker`, `/api/delivery`, `lib/delivery.ts`): themed calendar, past dates
   disabled (Asia/Colombo), validates via `check_delivery`, honest fee / perishable warning. Today's Colombo
   date is injected into the chat system prompt (a 2nd block AFTER the cache breakpoint) so the agent resolves
@@ -238,10 +254,11 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   checkout…" line via the generic `AgentActivity` surface (`reflectionActivityLabel`) — emitted on the first
   buffered text delta, settled to done right before the (revised or original) prose streams. `ChatContainer`
   upserts it by id exactly like a tool activity.
-- **NOT built yet:** profile-prefill via the checkout `customerProfile` seam; web search; gifting-mode
-  detection; deploy.
+- **NOT built yet:** profile-prefill via the checkout `customerProfile` seam; web search; **agent-side** gifting
+  mode (a client-side `detectMode` header chip exists, but the agent's behaviour / system prompt don't branch on
+  mode yet); deploy.
 
-- **Next candidates:** profile/recipient prefill at checkout; deploy; gifting-mode detection.
+- **Next candidates:** profile/recipient prefill at checkout; deploy; wire the agent's behaviour to the detected mode.
 
 ## Local dev & verification
 
@@ -259,6 +276,17 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   (note `//F //PID` double-slash in Git Bash).
 - **Preview screenshots time out** on the infinite Framer animations (header ping, pulsing dots) — verify UI
   via `preview_eval` DOM inspection (computed styles, element text), not `preview_screenshot`.
+- **The preview/eval harness CANNOT observe Framer motion** (cost real time this session): `AnimatePresence`
+  enter/exit and animated values (`width`, `x`, `rotateX`, opacity) report **stuck at their `initial`** under
+  `preview_eval`, and `preview_screenshot` times out — so motion smoothness can only be confirmed by the USER in
+  a real browser. `preview_eval` DOM reads (computed styles, text/`textContent`, element presence, a cycler's
+  advancing INDEX) ARE reliable; the animated frames are not. Don't "fix" code based on a frozen-at-initial read.
+  Related Framer gotchas: `AnimatePresence initial={false}` makes newly-added children **snap to `animate`** (no
+  enter tween) — needed for the sidebar; Framer can't interpolate mismatched units (`x:"-100%"` → `x:0` stays
+  frozen — use px or consistent units); `mode="popLayout"` beats `mode="wait"` for cyclers (next item mounts
+  immediately instead of waiting on the rAF-gated exit, which never completes under eval).
+- **Windows port 3000 dies between `preview_start`s** — a stray `node.exe` often re-grabs it; free it with the
+  taskkill loop above and retry `preview_start`.
 
 ## Build principles
 
@@ -266,6 +294,9 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   prompt enforces this (brief intro only, don't re-list products in text).
 - **Never fabricate commerce facts** — render only what the MCP returns (rating, stock, variants); no
   invented tags, ratings, or delivery promises. Never render the SEO `summary`.
+- **No fake chrome** — every control does something real; no decorative nav/badges/recents/fake "online" status
+  pips, no hardcoded identity (the profile reflects real `useAuth` state). Avoid OS emoji in UI (custom stroked
+  icons instead). **Gold is the transactional checkout CTA ONLY** — keep other actions purple/neutral.
 - **Memory must be visible** — in-session recall is live (ledger) + a live cart/badge; cross-session
   persistence (Supabase) + on-screen recall chips remain TODO.
 - **Reflection is gated** — runs only before final recommendations / cart confirm / order creation.

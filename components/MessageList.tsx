@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import type {
   ChatMessage,
@@ -21,6 +21,7 @@ import ProductDetailCard from "@/components/ProductDetailCard";
 import PayLinkCallout from "@/components/PayLinkCallout";
 import AgentActivity from "@/components/AgentActivity";
 import MemoryRecall from "@/components/MemoryRecall";
+import { useAuth } from "@/components/auth/AuthProvider";
 
 // Hidden client directives ([[add_to_cart:ID]], [[order_set:FIELD=VALUE]]) are
 // stripped authoritatively when the turn finishes; while text is still
@@ -336,9 +337,17 @@ function MessageRow({
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const typed = useTypewriter(text, streaming);
   return (
-    <div className="px-0.5 pt-0.5 text-[0.95rem] leading-relaxed text-slate-800 sm:text-base">
+    // White bubble that hugs its content and grows with the streamed text
+    // (the typewriter paces the reveal, so the bubble expands smoothly). Tail on
+    // the bottom-left, toward the avatar — mirrors the user's purple bubble.
+    <motion.div
+      initial={{ opacity: 0, y: 6, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.3, ease: easeOut }}
+      className="w-fit max-w-full rounded-3xl rounded-bl-lg border border-kapruka-line bg-kapruka-card px-4 py-2.5 text-[0.95rem] leading-relaxed text-slate-800 shadow-soft sm:px-[1.1rem] sm:py-3 sm:text-base"
+    >
       <Markdown>{typed}</Markdown>
-    </div>
+    </motion.div>
   );
 }
 
@@ -483,14 +492,164 @@ function ErrorBanner({ message }: { message: string }) {
   );
 }
 
-const SUGGESTIONS = [
-  { icon: "🎂", text: "Find a birthday cake under Rs 5,000" },
-  { icon: "💐", text: "Fresh flowers delivered in Colombo" },
-  { icon: "🎁", text: "Gift ideas for my mother" },
-  { icon: "🚚", text: "Do you deliver to Kandy?" },
-];
+/** A merchandised entry point — an intent, an icon, and the prompt it fires. */
+interface Suggestion {
+  eyebrow: string;
+  text: string;
+  prompt: string;
+  Icon: (props: { className?: string }) => JSX.Element;
+}
 
+/** Curated entry points. The last tile is memory-aware: a reorder shortcut for
+ *  signed-in customers (drives the server's order-history recall), a gentle
+ *  self-shopping nudge for everyone else. */
+function buildSuggestions(signedIn: boolean): Suggestion[] {
+  return [
+    {
+      eyebrow: "Gifting",
+      text: "Find a gift for someone special",
+      prompt: "Help me find a gift for someone special",
+      Icon: GiftIcon,
+    },
+    {
+      eyebrow: "Cakes",
+      text: "A birthday cake under Rs 5,000",
+      prompt: "Show me birthday cakes under Rs 5,000",
+      Icon: CakeIcon,
+    },
+    {
+      eyebrow: "Flowers",
+      text: "Fresh flowers, delivered in Colombo",
+      prompt: "Fresh flowers delivered in Colombo",
+      Icon: FlowerIcon,
+    },
+    signedIn
+      ? {
+          eyebrow: "Welcome back",
+          text: "Reorder from your history",
+          prompt: "Show me my recent orders so I can reorder",
+          Icon: HistoryIcon,
+        }
+      : {
+          eyebrow: "Just for you",
+          text: "Treat yourself today",
+          prompt: "I want to treat myself — show me something nice",
+          Icon: SparkleIcon,
+        },
+  ];
+}
+
+function timeOfDayFor(hour: number): "morning" | "afternoon" | "evening" {
+  if (hour < 12) return "morning";
+  if (hour < 17) return "afternoon";
+  return "evening";
+}
+
+/** The live Asia/Colombo time-of-day + weekday, refreshed each minute. Resolves
+ *  on the client (after mount) so the greeting matches the customer's locale,
+ *  not the server's — `null` until then keeps SSR and first paint identical. */
+function useColomboNow(): { timeOfDay: string; weekday: string } | null {
+  const [info, setInfo] = useState<{ timeOfDay: string; weekday: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    const compute = () => {
+      const now = new Date();
+      const hour = Number(
+        new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Colombo",
+          hour: "2-digit",
+          hour12: false,
+        }).format(now),
+      );
+      const weekday = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Colombo",
+        weekday: "long",
+      }).format(now);
+      setInfo({ timeOfDay: timeOfDayFor(hour), weekday });
+    };
+    compute();
+    const id = setInterval(compute, 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return info;
+}
+
+// Sri Lanka's languages + a universal "Welcome" — the greeting cycles through
+// these to open warmly for everyone who lands here.
+const GREETINGS = ["ආයුබොවන්", "Welcome", "नमस्ते", "வணக்கம்"];
+
+/**
+ * The hero greeting, cycling through cultural welcomes with a soft blur-and-rise
+ * word effect. Each phrase carries the name (when known) so it reads as one
+ * unit — no layout jump as scripts of different widths swap in. Honors reduced
+ * motion (plain cross-fade).
+ */
+function CyclingGreeting({ name }: { name: string | null }) {
+  const reduce = useReducedMotion();
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(
+      () => setIndex((i) => (i + 1) % GREETINGS.length),
+      2600,
+    );
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    // Only the greeting WORD cycles + tilts; the name is a static sibling that
+    // never re-animates (popLayout always keeps one word in flow, so the name
+    // stays anchored to it).
+    <span className="relative inline-flex items-baseline justify-center">
+      <span className="relative inline-block">
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={index}
+            initial={
+              reduce
+                ? { opacity: 0 }
+                : { opacity: 0, rotateX: 55, y: 6, filter: "blur(6px)" }
+            }
+            animate={
+              reduce
+                ? { opacity: 1 }
+                : { opacity: 1, rotateX: 0, y: 0, filter: "blur(0px)" }
+            }
+            exit={
+              reduce
+                ? { opacity: 0 }
+                : { opacity: 0, rotateX: -55, y: -6, filter: "blur(6px)" }
+            }
+            transition={
+              reduce ? { duration: 1 } : { duration: 1, ease: easeOut }
+            }
+            style={{ transformPerspective: 700, transformOrigin: "50% 50%" }}
+            className="inline-block"
+          >
+            {GREETINGS[index]}
+          </motion.span>
+        </AnimatePresence>
+      </span>
+      <span>{name ? `, ${name}.` : "."}</span>
+    </span>
+  );
+}
+
+/**
+ * The welcome screen — the original centered, logo-led hero, now with a personal
+ * and present greeting (name from auth + the Asia/Colombo clock) and merchandised
+ * entry tiles (custom icons, no emoji) whose last tile is memory-aware.
+ */
 function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
+  const { displayName } = useAuth();
+  const now = useColomboNow();
+  const firstName = displayName ? displayName.split(/\s+/)[0] : null;
+  const suggestions = buildSuggestions(Boolean(displayName));
+  const question = now
+    ? `What can I help you find this ${now.timeOfDay}?`
+    : "What can I help you find today?";
+
   return (
     <div className="flex flex-1 flex-col items-center justify-center py-7 text-center sm:py-16">
       <motion.div
@@ -511,45 +670,119 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
-        className="mt-5 font-display text-[2.35rem] leading-[0.98] text-ink sm:mt-7 sm:text-display"
+        className="mt-5 flex min-h-[1.3em] items-center justify-center font-display text-[2.35rem] leading-[1.15] text-ink sm:mt-7 sm:text-display"
       >
-        How can I help you
-        <br />
-        shop today?
+        <CyclingGreeting name={firstName} />
       </motion.h2>
 
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.16, ease: easeOut }}
-        className="mt-3 max-w-[21rem] text-balance text-[1.05rem] leading-relaxed text-muted-text sm:max-w-md sm:text-body-lg"
+        className="mt-3 max-w-[22rem] text-balance text-[1.1rem] leading-relaxed text-ink sm:max-w-md sm:text-[1.35rem]"
+      >
+        {question}
+      </motion.p>
+
+      <motion.p
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.22, ease: easeOut }}
+        className="mt-2.5 max-w-[21rem] text-balance text-body leading-relaxed text-muted-text sm:max-w-sm"
       >
         Gifts, flowers, cakes and more — from Kapruka, Sri Lanka&rsquo;s largest
-        online store. Just ask.
+        online store.
       </motion.p>
 
       <div className="mt-6 grid w-full max-w-lg grid-cols-1 gap-2.5 sm:mt-8 sm:grid-cols-2">
-        {SUGGESTIONS.map((s, i) => (
+        {suggestions.map((s, i) => (
           <motion.button
             key={s.text}
             type="button"
-            onClick={() => onSuggestion(s.text)}
+            onClick={() => onSuggestion(s.prompt)}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.24 + i * 0.06, ease: easeOut }}
-            className={`kap-card kap-card-interactive group items-center gap-3 px-4 py-3 text-left ${
-              i > 1 ? "hidden sm:flex" : "flex"
-            }`}
+            transition={{ duration: 0.4, delay: 0.28 + i * 0.06, ease: easeOut }}
+            className="kap-card kap-card-interactive group flex items-center gap-3.5 p-3.5 text-left"
           >
-            <span className="text-base sm:text-lg" aria-hidden>
-              {s.icon}
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple-soft text-kapruka-purple transition-colors duration-300 group-hover:bg-kapruka-purple group-hover:text-on-purple">
+              <s.Icon className="h-5 w-5" />
             </span>
-            <span className="text-[0.95rem] text-ink transition-colors group-hover:text-kapruka-purple sm:text-body">
-              {s.text}
+            <span className="min-w-0">
+              <span className="block text-overline uppercase text-ink-faint">
+                {s.eyebrow}
+              </span>
+              <span className="mt-0.5 block truncate text-[0.95rem] text-ink transition-colors group-hover:text-kapruka-purple sm:text-body">
+                {s.text}
+              </span>
             </span>
           </motion.button>
         ))}
       </div>
     </div>
+  );
+}
+
+const ICON_BASE = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.6,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+
+function GiftIcon({ className }: { className?: string }) {
+  return (
+    <svg {...ICON_BASE} className={className}>
+      <path d="M20 12v8H4v-8" />
+      <path d="M2 8h20v4H2z" />
+      <path d="M12 8v12" />
+      <path d="M12 8S10.5 4 8 4a2 2 0 0 0 0 4z" />
+      <path d="M12 8s1.5-4 4-4a2 2 0 0 1 0 4z" />
+    </svg>
+  );
+}
+
+function CakeIcon({ className }: { className?: string }) {
+  return (
+    <svg {...ICON_BASE} className={className}>
+      <path d="M3 21h18" />
+      <path d="M5 21v-7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v7" />
+      <path d="M4 15c1.2.8 2.4.8 3.6 0 1.2-.8 2.4-.8 3.6 0 1.2.8 2.4.8 3.6 0" />
+      <path d="M12 8V5" />
+      <circle cx="12" cy="3.6" r="0.9" />
+    </svg>
+  );
+}
+
+function FlowerIcon({ className }: { className?: string }) {
+  return (
+    <svg {...ICON_BASE} className={className}>
+      <path d="M12 20v-7" />
+      <path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5z" />
+      <path d="M12 13c3 0 5-2 5-5-3 0-5 2-5 5z" />
+      <circle cx="12" cy="6" r="2.4" />
+    </svg>
+  );
+}
+
+function SparkleIcon({ className }: { className?: string }) {
+  return (
+    <svg {...ICON_BASE} className={className}>
+      <path d="M11 3l1.7 4.8L17.5 9.5 12.7 11.2 11 16l-1.7-4.8L4.5 9.5l4.8-1.7z" />
+      <path d="M18.5 14l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />
+    </svg>
+  );
+}
+
+function HistoryIcon({ className }: { className?: string }) {
+  return (
+    <svg {...ICON_BASE} className={className}>
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v4h4" />
+      <path d="M12 8v4l3 2" />
+    </svg>
   );
 }

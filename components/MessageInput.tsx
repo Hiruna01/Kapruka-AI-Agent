@@ -1,12 +1,23 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface MessageInputProps {
   onSend: (message: string) => void;
   isLoading: boolean;
 }
+
+/** Capability-teaching placeholders that cycle while the composer is idle —
+ *  showcases gifting, delivery, and Sinhala/Tanglish range. First entry matches
+ *  the static default so SSR and first paint stay identical. */
+const PLACEHOLDERS = [
+  "Message your concierge…",
+  "Birthday cake for my sister in Kandy…",
+  "Fresh flowers, delivered tomorrow…",
+  "5000ට අඩුවෙන් තෑග්ගක්…",
+  "Something thoughtful for Amma…",
+];
 
 /**
  * Composer pinned to the bottom. Auto-growing textarea + a gold send button
@@ -14,7 +25,19 @@ interface MessageInputProps {
  */
 export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
   const [value, setValue] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [phIndex, setPhIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Cycle the placeholder only while idle — paused on focus or any typed text.
+  useEffect(() => {
+    if (focused || value) return;
+    const id = setInterval(
+      () => setPhIndex((i) => (i + 1) % PLACEHOLDERS.length),
+      3500,
+    );
+    return () => clearInterval(id);
+  }, [focused, value]);
 
   const autoGrow = () => {
     const el = textareaRef.current;
@@ -72,7 +95,9 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
               autoGrow();
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Message your concierge…"
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder={PLACEHOLDERS[phIndex]}
             aria-label="Message your concierge"
             className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-[0.98rem] leading-relaxed text-ink outline-none placeholder:text-ink-faint sm:max-h-40 sm:text-body"
           />

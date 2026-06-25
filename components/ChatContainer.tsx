@@ -12,6 +12,7 @@ import CheckoutPanel from "@/components/CheckoutPanel";
 import SignInNudge from "@/components/auth/SignInNudge";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getClientSessionId, parseRecallDirectives } from "@/lib/memory";
+import { detectMode } from "@/lib/mode";
 import {
   buildProductLedger,
   productsFromResult,
@@ -612,6 +613,18 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     }
   }, [newConversation]);
 
+  // Sidebar quick-action → send a real concierge prompt, closing the drawer on
+  // mobile so the reply is visible.
+  const handleSidebarPrompt = useCallback(
+    (text: string) => {
+      sendMessage(text);
+      if (!window.matchMedia("(min-width: 1024px)").matches) {
+        setSidebarOpen(false);
+      }
+    },
+    [sendMessage],
+  );
+
   const panelOpen = selectedId !== null;
 
   return (
@@ -635,6 +648,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
             key="sidebar"
             onNewConversation={handleNewConversation}
             onCollapse={() => setSidebarOpen(false)}
+            onPrompt={handleSidebarPrompt}
           />
         )}
       </AnimatePresence>
@@ -645,6 +659,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           onOpenCart={() => setCartOpen(true)}
           sidebarHidden={!sidebarOpen}
           onOpenSidebar={() => setSidebarOpen(true)}
+          mode={detectMode(messages)}
         />
         <MessageList
           messages={messages}
@@ -697,6 +712,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         onIcing={handleOrderIcing}
         onDeliveryResolved={handleDeliveryResolved}
         onSubmit={handleCreateOrder}
+        onEditOrder={() => setOrderResult(null)}
       />
 
       {/* One-time, dismissible "sign in to be remembered" nudge (anonymous only) */}

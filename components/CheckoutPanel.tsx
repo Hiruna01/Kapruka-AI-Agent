@@ -44,6 +44,7 @@ interface CheckoutPanelProps {
   onIcing: (productId: string, text: string) => void;
   onDeliveryResolved: (r: DeliveryResolved | null) => void;
   onSubmit: () => void;
+  onEditOrder: () => void;
 }
 
 const section = {
@@ -67,6 +68,7 @@ export default function CheckoutPanel({
   onIcing,
   onDeliveryResolved,
   onSubmit,
+  onEditOrder,
 }: CheckoutPanelProps) {
   const [cityMatches, setCityMatches] = useState<DeliveryCity[]>([]);
   const [cityFocused, setCityFocused] = useState(false);
@@ -140,7 +142,13 @@ export default function CheckoutPanel({
             </div>
 
             {result ? (
-              <OrderSuccess result={result} onClose={onClose} />
+              <OrderSuccess
+                result={result}
+                cart={cart}
+                draft={draft}
+                onClose={onClose}
+                onEditOrder={onEditOrder}
+              />
             ) : (
               <>
                 <div className="scroll-soft flex-1 space-y-6 overflow-y-auto px-5 py-5">
@@ -469,10 +477,16 @@ function Row({
 
 function OrderSuccess({
   result,
+  cart,
+  draft,
   onClose,
+  onEditOrder,
 }: {
   result: KaprukaOrderResult;
+  cart: CartLine[];
+  draft: DraftOrder;
   onClose: () => void;
+  onEditOrder: () => void;
 }) {
   return (
     <motion.div
@@ -502,7 +516,16 @@ function OrderSuccess({
         />
       </div>
 
-      <PayLinkCallout url={result.checkout_url} />
+      <PayLinkCallout
+        url={result.checkout_url}
+        result={result}
+        items={cart}
+        recipientName={draft.recipient.name}
+        deliveryCity={draft.delivery.city}
+        deliveryDate={draft.delivery.date}
+        giftMessage={draft.gift_message}
+        onEditOrder={onEditOrder}
+      />
 
       <button
         type="button"

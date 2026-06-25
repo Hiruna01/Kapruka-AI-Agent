@@ -1,13 +1,17 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useState } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
+import AuthDialog from "@/components/auth/AuthDialog";
 
 /**
- * Left navigation rail. A premium purple brand surface — the nav,
- * recents, and profile are a decorative shell; the live controls are "New
- * conversation" (clears the transcript) and the collapse toggle (hides the rail,
- * ChatGPT-style — reopened from the header button). On mobile it opens as a
- * fixed drawer over the chat.
+ * Left navigation rail. Everything here is real: "New conversation" clears the
+ * transcript, the nav items fire genuine concierge capabilities (home, gifting,
+ * order tracking) through the chat, the collapse toggle hides the rail
+ * (ChatGPT-style, reopened from the header), and the footer reflects the live
+ * auth state — signed in shows the real identity, anonymous opens sign-in.
+ * On mobile it opens as a fixed drawer over the chat.
  *
  * The animating <aside> is just a clip container: its width slides 0↔252 while a
  * fixed-width inner panel is clipped (overflow-hidden), so the content slides out
@@ -18,19 +22,23 @@ interface SidebarProps {
   onNewConversation: () => void;
   /** Collapse (hide) the sidebar. */
   onCollapse: () => void;
+  /** Send a real concierge prompt (used by the nav quick-actions). */
+  onPrompt: (text: string) => void;
 }
 
 type NavItem = {
   label: string;
   icon: JSX.Element;
+  /** "home" returns to the welcome screen; "prompt" sends a real message. */
+  action: { kind: "home" } | { kind: "prompt"; text: string };
   active?: boolean;
-  badge?: string;
 };
 
 const NAV: NavItem[] = [
   {
     label: "Discover",
     active: true,
+    action: { kind: "home" },
     icon: (
       <>
         <circle cx="11" cy="11" r="7" />
@@ -39,54 +47,53 @@ const NAV: NavItem[] = [
     ),
   },
   {
-    label: "Orders",
-    badge: "2",
+    label: "Gift ideas",
+    action: { kind: "prompt", text: "Help me find a gift for someone special" },
     icon: (
       <>
-        <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18" />
+        <rect x="3.5" y="9" width="17" height="12" rx="1" />
+        <path d="M3.5 13h17M12 9v12M12 9S10 4.5 7.8 5.5 9.5 9 12 9zM12 9s2-4.5 4.2-3.5S14.5 9 12 9z" />
       </>
     ),
   },
   {
-    label: "Saved",
-    icon: <path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z" />,
-  },
-  {
-    label: "Gift hub",
+    label: "Track an order",
+    action: { kind: "prompt", text: "I'd like to track my order" },
     icon: (
       <>
-        <rect x="3" y="8" width="18" height="13" rx="1" />
-        <path d="M3 12h18M12 8v13M12 8S9 2 6.5 4 9 8 12 8zM12 8s3-6 5.5-4S15 8 12 8z" />
-      </>
-    ),
-  },
-  {
-    label: "Settings",
-    icon: (
-      <>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+        <path d="M3 7h11v9H3zM14 11h4l3 3v2h-7z" />
+        <circle cx="7" cy="18.5" r="1.5" />
+        <circle cx="17.5" cy="18.5" r="1.5" />
       </>
     ),
   },
 ];
 
-const RECENTS = [
-  "Birthday gifts under Rs. 10,000",
-  "Fresh flowers same-day",
-  "Anniversary hampers",
-];
+export default function Sidebar({
+  onNewConversation,
+  onCollapse,
+  onPrompt,
+}: SidebarProps) {
+  const { enabled, user, displayName, signOut } = useAuth();
+  const [authOpen, setAuthOpen] = useState(false);
 
-export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps) {
+  const runAction = (item: NavItem) => {
+    if (item.action.kind === "home") onNewConversation();
+    else onPrompt(item.action.text);
+  };
+
+  // The clip container animates its width (0 ↔ rail width); the fixed-width inner
+  // panel is revealed as it grows. Desktop: reclaims flex space when collapsed.
+  // Mobile: a fixed overlay drawer over a dimmed backdrop.
   return (
     <motion.aside
       initial={{ width: 0, opacity: 0 }}
       animate={{ width: "var(--sidebar-width)", opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-y-0 left-0 z-50 flex shrink-0 overflow-hidden [--sidebar-width:min(84vw,320px)] lg:relative lg:z-auto lg:[--sidebar-width:252px]"
     >
-      <div className="flex h-full w-[min(84vw,320px)] flex-col border-r border-kapruka-line bg-kapruka-card/82 px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] shadow-none backdrop-blur-xl lg:w-[252px] lg:pb-5 lg:pt-6">
+      <div className="flex h-full w-[min(84vw,320px)] flex-col border-r border-kapruka-line bg-kapruka-card px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] shadow-lift lg:w-[252px] lg:pb-5 lg:pt-6 lg:shadow-none">
         {/* Brand + collapse toggle */}
         <div className="flex items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-3">
@@ -116,11 +123,12 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
           </button>
         </div>
 
-        {/* New conversation — the one live control. Gold conversion accent. */}
+        {/* New conversation — the rail's primary action. Brand purple (gold is
+            reserved for the transactional checkout CTA). */}
         <button
           type="button"
           onClick={onNewConversation}
-          className="mt-6 flex w-full items-center gap-2.5 rounded-xl border border-kapruka-gold/35 bg-kapruka-gold px-3.5 py-2.5 text-caption font-semibold text-on-gold shadow-none transition-colors hover:bg-kapruka-gold-hover"
+          className="mt-6 flex w-full items-center gap-2.5 rounded-xl bg-kapruka-purple px-3.5 py-2.5 text-caption font-semibold text-on-purple shadow-soft transition-colors hover:bg-kapruka-purple-hover"
         >
           <Glyph>
             <path d="M12 5v14M5 12h14" />
@@ -128,14 +136,13 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
           New conversation
         </button>
 
-        {/* Primary nav (decorative) */}
+        {/* Nav — each item fires a real concierge capability. */}
         <nav className="mt-5 flex flex-col gap-0.5">
           {NAV.map((item) => (
             <button
               key={item.label}
               type="button"
-              aria-disabled={!item.active}
-              title={item.active ? undefined : "Coming soon"}
+              onClick={() => runAction(item)}
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-caption transition-colors ${
                 item.active
                   ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
@@ -144,45 +151,79 @@ export default function Sidebar({ onNewConversation, onCollapse }: SidebarProps)
             >
               <Glyph>{item.icon}</Glyph>
               <span className="flex-1 text-left">{item.label}</span>
-              {item.badge && (
-                <span className="rounded-full bg-kapruka-purple-soft px-2 py-0.5 text-[0.65rem] font-semibold text-kapruka-purple">
-                  {item.badge}
+            </button>
+          ))}
+        </nav>
+
+        {/* Footer — live auth state. */}
+        <div className="mt-auto border-t border-kapruka-line pt-4">
+          {enabled && user ? (
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple text-caption font-semibold text-on-purple">
+                {(displayName ?? "?").charAt(0).toUpperCase()}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className="truncate text-caption font-semibold text-ink">
+                  {displayName}
                 </span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        {/* Recents (decorative) */}
-        <div className="mt-6 px-2">
-          <span className="text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted-text">
-            Recent
-          </span>
-        </div>
-        <nav className="mt-2 flex flex-col gap-0.5">
-          {RECENTS.map((r) => (
+                <span className="text-[0.7rem] text-muted-text">Memory on</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                title="Sign out"
+                aria-label="Sign out"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-[0.95rem] w-[0.95rem]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                </svg>
+              </button>
+            </div>
+          ) : enabled ? (
             <button
-              key={r}
               type="button"
-              title="Coming soon"
-              className="truncate rounded-lg px-3 py-2 text-left text-caption text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+              onClick={() => setAuthOpen(true)}
+              className="flex w-full items-center gap-3 rounded-xl px-1 py-1 text-left transition-colors hover:bg-kapruka-card-muted"
             >
-              {r}
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-kapruka-purple-soft text-kapruka-purple ring-1 ring-kapruka-line">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-[1rem] w-[1rem]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.7}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              </span>
+              <span className="flex flex-col leading-tight">
+                <span className="text-caption font-semibold text-ink">Sign in</span>
+                <span className="text-[0.7rem] text-muted-text">
+                  Save your chats &amp; gifts
+                </span>
+              </span>
             </button>
-          ))}
-        </nav>
-
-        {/* Profile (decorative demo identity) */}
-        <div className="mt-auto flex items-center gap-3 border-t border-kapruka-line pt-4">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple-soft text-caption font-semibold text-kapruka-purple ring-1 ring-kapruka-line">
-            A
-          </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-caption font-semibold text-ink">Amara P.</span>
-            <span className="text-[0.7rem] text-muted-text">Premium member</span>
-          </div>
+          ) : null}
         </div>
       </div>
+
+      {enabled && (
+        <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />
+      )}
     </motion.aside>
   );
 }
