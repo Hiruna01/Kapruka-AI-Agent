@@ -43,11 +43,22 @@ export interface ChatMessage {
   toolResults?: ToolResult[];
   /** Click-to-pay link from a test-mode create_order. Shown as plain text, never paid. */
   payLink?: string | null;
+  /** Rich pay-link card data (order summary + totals) for the in-chat placement. */
+  payLinkOrder?: ChatPayLinkData;
   /** Live agent-activity surface — present while this turn streams. */
   activities?: Activity[];
   /** Memory-recall chips — warm phrases for facts from <memory> the agent
    *  actually used this turn (parsed from [[recall:…]]). Persist after the turn. */
   recalls?: string[];
+  /** Magic Checkout: render the "Who's this for?" quick-action chips under this
+   *  turn (parsed from [[recipient_chooser]]). */
+  showRecipientChooser?: boolean;
+  /** A user turn sent to the agent for context but NOT rendered (e.g. the
+   *  "someone new" chip nudges the agent without showing a bubble). */
+  hidden?: boolean;
+  /** Magic Checkout (agent path): render the final-stage delivery calendar +
+   *  "Place Order" button under this turn (parsed from [[delivery_calendar]]). */
+  showDeliveryCalendar?: boolean;
   /**
    * Character index into `content` of the split between the agent's INTRO
    * (streamed before it searched) and its RECOMMENDATION (streamed after the
@@ -175,6 +186,21 @@ export interface KaprukaProductDetail extends KaprukaProduct {
 /** Shape the detail panel fetches back from POST /api/product. */
 export interface ProductDetailResponse {
   detail: KaprukaProductDetail | null;
+}
+
+/** A placed order's data for the in-chat pay-link card (summary + totals). */
+export interface ChatPayLinkData {
+  url: string;
+  orderRef: string;
+  currency: KaprukaCurrency;
+  itemsTotal: number;
+  deliveryFee: number;
+  addonsTotal: number;
+  grandTotal: number;
+  items: { name: string; qty: number; lineTotal: number }[];
+  recipientName?: string;
+  deliveryCity?: string;
+  deliveryDate?: string;
 }
 
 /** A `kapruka_create_order` result (response_format: 'json'). */

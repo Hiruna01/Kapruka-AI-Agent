@@ -170,7 +170,7 @@ export default function ProductCard({
               });
               setAdded(true);
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-[0.78rem] font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text sm:text-caption"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-2.5 text-[0.78rem] font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text sm:text-caption"
           >
             <BagIcon />
             {added ? "Added to bag ✓" : "Add to bag"}

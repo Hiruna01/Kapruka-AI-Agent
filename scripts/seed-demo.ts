@@ -58,25 +58,28 @@ async function ensureDemoUser(): Promise<string> {
 async function seed() {
   const userId = await ensureDemoUser();
 
-  // 1) Customer profile — default city Kandy, prefers a known brand (Munchee).
+  // 1) Customer profile — name/phone/address/city now in columns (migration 0003),
+  //    soft attributes in the profile jsonb. The phone lets "For me" prefill fully.
   {
     const { error } = await admin.from("customer_profile").upsert(
       {
         user_id: userId,
+        full_name: "Nuwan Perera",
+        default_phone: "0772345678",
+        default_address: "12 Temple Road, Kandy",
+        default_city: "Kandy",
         profile: {
           preferences: ["dark chocolate", "minimal packaging"],
           sizes: { shirt: "M", shoe: "UK 9" },
           brands: ["Munchee"],
           dietary: ["no pork"],
-          default_city: "Kandy",
-          default_address: "12 Temple Road, Kandy",
         },
         updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id" },
     );
     if (error) throw error;
-    console.log("• Seeded customer_profile (Kandy, prefers Munchee)");
+    console.log("• Seeded customer_profile (Nuwan Perera, Kandy, phone, prefers Munchee)");
   }
 
   // 2) Recipient — "Amma": eggless cakes + nut allergy. Reseed cleanly.
@@ -87,6 +90,8 @@ async function seed() {
       name: "Amma",
       relationship: "Mother",
       city: "Kandy",
+      phone: "0718765432",
+      address: "48 Lake Crescent, Kandy",
       profile: {
         preferences: ["eggless cakes", "fresh flowers"],
         dietary: ["eggless"],

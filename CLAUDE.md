@@ -18,15 +18,15 @@ capable. Deploy a live public URL; submit before **30 June 2026**. Prize: Apple 
 ## Stack
 
 - **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind + Framer Motion + react-markdown.
-  Fonts: **Fraunces** (display) + **Hanken Grotesk** (body) via `next/font`. Premium aesthetic.
+  Fonts: **Plus Jakarta Sans** (body/UI) + **Fraunces** (display) via `next/font`. Premium aesthetic.
 - **AI brain:** Claude Sonnet 4.6 (`claude-sonnet-4-6`, Anthropic Messages API) — best for Tanglish; native MCP support.
 - **Tools:** Kapruka MCP via native connector (`mcp_servers` + an `mcp_toolset` in `tools`; beta
   `mcp-client-2025-11-20`). Anthropic web search = planned, **not yet wired**.
 - **Server:** Next.js API routes (`/api/chat`, `/api/product`, `/api/delivery`, `/api/order`, `/api/cities`)
   — hold the API key, never in browser.
-- **Memory/DB/Auth:** Supabase (Postgres + auth). Auth + memory **schema are wired** (optional email/password
-  sign-in, demo account, RLS'd `customer_profile`/`recipients`/`order_history`); reading memory into the chat
-  is the next step. See Current state.
+- **Memory/DB/Auth:** Supabase (Postgres + auth). Memory is **fully live** (optional email/password sign-in, demo
+  account, RLS'd `customer_profile`/`recipients`/`order_history`): read into `<memory>`, Haiku write-back, on-screen
+  recall chips, and Magic Checkout prefill all wired. See Current state.
 - **Hosting:** Vercel (not yet deployed).
 
 ## Architecture
@@ -254,11 +254,63 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   checkout…" line via the generic `AgentActivity` surface (`reflectionActivityLabel`) — emitted on the first
   buffered text delta, settled to done right before the (revised or original) prose streams. `ChatContainer`
   upserts it by id exactly like a tool activity.
-- **NOT built yet:** profile-prefill via the checkout `customerProfile` seam; web search; **agent-side** gifting
-  mode (a client-side `detectMode` header chip exists, but the agent's behaviour / system prompt don't branch on
-  mode yet); deploy.
+- **Magic Checkout (LIVE):** one-tap, cross-session checkout prefill — "faster than the website." At checkout the
+  agent asks **"Who's this for?"** and appends `[[recipient_chooser]]` (parsed by `parseChooserDirective`,
+  `lib/memory.ts`; `ChatMessage.showRecipientChooser`); the client renders `RecipientChooser` chips — **For me**,
+  one **For <name>** per saved recipient, **Someone new**. The chip list comes from a client-held `checkoutProfile`
+  (`ChatContainer` fetches **`GET /api/memory`** on auth-change: own `default_city/address/phone` + saved recipients
+  *with phone/address*). **Picking a chip does NOT open the panel** — it prefills the shared `draftOrder`
+  (`prefillForSelf`/`prefillForRecipient`, `lib/order.ts`, pure, via `setDraftField`) and hands the AGENT a short
+  message so it **drives checkout in chat** (asks only for what's missing — usually the date — does the delivery
+  check, summarises, places). The chip passes its freshly-prefilled draft to `sendMessage(text, { draft, startCheckout })`
+  so the agent's `<order_draft>` reflects it immediately. **Two synced paths:** the same `draftOrder` backs both the
+  chat flow and the manual panel (opened from the cart), and `checkoutStarted` (not `checkoutOpen`) now gates
+  `<order_draft>` injection + cart-sync, so the agent is "in checkout" whether or not the panel is visible. **"Someone
+  new"** sends a *hidden* turn (`ChatMessage.hidden`, not rendered) so the agent asks for details directly with no
+  user bubble (it asks for name/phone/address/city — NOT the date, which the calendar handles; sender is prefilled
+  from the signed-in shopper). **The agent INFERS who it's for from natural phrasing** ("send it to my place", "for
+  my mum", Sinhala/Tanglish "mata"/"mage gedarata") — never require a literal "for me"; the chooser is only the
+  fallback when truly ambiguous. **Typed "for me"/"for Amma" (not the chip):** the agent appends
+  `[[checkout_for:self]]` / `[[checkout_for:<saved name>]]` (parsed by `parseCheckoutForDirective`), and the client
+  runs the SAME `prefillForSelf`/`prefillForRecipient` in `finalize` (real name + phone + address + city from the
+  saved profile) — so the agent never asks for or guesses the phone/name (the old failure: it wrote `recipient.name`
+  = "Me" and asked for the phone because `<memory>` deliberately omits both). The prefill runs BEFORE `[[order_set]]`
+  in `finalize` so a same-turn date layers on top; any checkout directive also flips `checkoutStarted` on so the bag
+  syncs into the draft. `submitOrder` also re-syncs the cart defensively (an agent path that skipped the chip could
+  otherwise place an empty bag) and returns the real error so a failed placement is surfaced in chat. **Final stage = in-chat calendar + Place Order (`[[delivery_calendar]]`):** the agent
+  never calls `kapruka_create_order` (it can't see the saved phone/address) and never asks for the date in text —
+  once every OTHER field is ready it appends `[[delivery_calendar]]` (parsed by `parseDeliveryCalendarDirective`;
+  `ChatMessage.showDeliveryCalendar`), and `MessageList` renders `FinalizeCheckout`: the same `DeliveryDatePicker` as
+  the panel (picking a date checks availability via `/api/delivery`) + a **"Place Order"** button. If the customer
+  gave a date earlier the agent sets it via `[[order_set:delivery.date=…]]` so the picker **preselects + auto-rechecks**
+  it (the picker validates a non-empty `initialDate` on mount) — never re-asked. The button is gated on
+  `deliveryResolved.available` (an `available`-only `DeliveryResolved` state) + all non-date fields present, and on
+  click runs `placeOrderFromChat` → one shared `submitOrder` → `/api/order` → **drops a premium pay-link card into
+  chat** (`ChatPayLinkCard`, fed `ChatMessage.payLinkOrder` = order summary + totals built from the result + cart +
+  draft; staggered reveal, "Continue to payment" + "Edit order"; clean/all-sans-serif to match the `FinalizeCheckout`
+  calendar card at `max-w-[24rem]`, rendered in the **assistant column** — not the full-width tail — so the in-chat
+  chooser / calendar / pay-link cards all line up at the same width on mobile), keeping the panel's success view in
+  sync via the shared `orderResult`. (The old chat path reused `PayLinkCallout` with only the URL — no summary — which rendered
+  as a broken receipt; `ChatPayLinkCard` replaces it. `PayLinkCallout` still backs the panel success view.) The old auto `[[place_order]]` directive is GONE (replaced by the button; a stray marker is just
+  stripped). The panel chip shows `prefillSummary` (replaced the old `prefilledFromProfile` bool). **Save-back:** on a successful order, `ChatContainer`
+  sends `buildSaveProfile(draft, displayName)` → `/api/order` validates (`validateCheckoutProfile`, real SL phone +
+  trimmed address) and `saveCheckoutProfile` upserts — **self** → `customer_profile` defaults, **recipient** → the
+  `recipients` row by name. So every signed-in checkout makes the next one one-tap. **PII exception:** this is the ONE
+  path that persists phone/address (recipients now have `phone`/`address` columns — migration `0002`; profile gets
+  `default_phone`) — only at an explicit checkout, NEVER from Haiku extraction (which still strips them), and the
+  client `/api/memory` projection (not the agent's `<memory>`) is what carries them, so no extra PII reaches the LLM.
+  Anonymous shoppers get names/cities only (no PII at rest). Demo seed gives Amma a Kandy phone+address.
+  **`customer_profile` schema (migration `0003`):** the identity/PII fields — `full_name`, `default_phone`,
+  `default_address`, `default_city` — are real **columns** (validated/queried/written at checkout); only the soft
+  bag (`preferences`/`sizes`/`brands`/`dietary`) stays in the `profile` jsonb. `full_name` (new — previously only in
+  auth `user_metadata`) means `loadCheckoutProfileForUser` returns the shopper's real name, so "For me" prefill never
+  falls back to "Me". The column↔logical-profile split is encapsulated in `memory-server.ts` (`rowToCustomer` /
+  `customerToRow` + `CUSTOMER_COLUMNS`); all consumers (agent `<memory>`, `SavedCustomer`, `mergeCustomerData`) still
+  work on ONE logical `CustomerProfileData`, so nothing else changed. Self-checkout save-back writes `full_name` too.
+- **NOT built yet:** web search; **agent-side** gifting mode (a client-side `detectMode` header chip exists, but the
+  agent's behaviour / system prompt don't branch on mode yet); deploy.
 
-- **Next candidates:** profile/recipient prefill at checkout; deploy; wire the agent's behaviour to the detected mode.
+- **Next candidates:** deploy; wire the agent's behaviour to the detected mode.
 
 ## Local dev & verification
 
@@ -297,8 +349,8 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **No fake chrome** — every control does something real; no decorative nav/badges/recents/fake "online" status
   pips, no hardcoded identity (the profile reflects real `useAuth` state). Avoid OS emoji in UI (custom stroked
   icons instead). **Gold is the transactional checkout CTA ONLY** — keep other actions purple/neutral.
-- **Memory must be visible** — in-session recall is live (ledger) + a live cart/badge; cross-session
-  persistence (Supabase) + on-screen recall chips remain TODO.
+- **Memory must be visible** — in-session ledger + live cart/badge, cross-session Supabase persistence, and
+  on-screen recall chips are ALL live; Magic Checkout is where memory visibly pays off (one-tap prefill).
 - **Reflection is gated** — runs only before final recommendations / cart confirm / order creation.
 - **New MCP-backed routes mirror `/api/product`:** direct call in `lib/kapruka-mcp.ts` first, then the
   Anthropic-connector fallback (Cloudflare 403s serverless). Normalize the result in a `lib/*.ts` (object on

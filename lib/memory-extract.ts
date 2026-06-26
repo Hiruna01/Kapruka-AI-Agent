@@ -13,6 +13,7 @@ import type {
   RecipientProfileData,
 } from "@/lib/supabase/memory";
 import type { MemoryState } from "@/lib/memory";
+import { isValidPhone, type CheckoutSaveProfile } from "@/lib/order";
 
 /** The model used for extraction — cheap + fast, NOT the Sonnet chat brain. */
 export const EXTRACT_MODEL = "claude-haiku-4-5";
@@ -298,6 +299,35 @@ export function stripContextBlocks(text: string): string {
 /** Strip hidden [[directive]] markers from assistant text before extraction. */
 export function stripDirectiveMarkers(text: string): string {
   return text.replace(/\[\[[^\]]*\]\]/g, " ").replace(/\s{2,}/g, " ").trim();
+}
+
+// ── Magic Checkout: validate the save-back profile ──────────────────────────
+// Unlike Haiku extraction (which strips phone/address as PII), this path DELI-
+// BERATELY persists phone + address — but only because the user just placed an
+// order with them. Still validated: phone must be a real SL mobile, address/city
+// are trimmed + capped, scope is whitelisted, name is required.
+const MAX_ADDRESS_LEN = 200;
+const MAX_NAME_LEN = 80;
+
+export function validateCheckoutProfile(raw: unknown): CheckoutSaveProfile | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const scope = o.scope === "self" || o.scope === "recipient" ? o.scope : null;
+  if (!scope) return null;
+  const name = typeof o.name === "string" ? o.name.trim().slice(0, MAX_NAME_LEN) : "";
+  if (!name) return null;
+
+  const out: CheckoutSaveProfile = { scope, name };
+  if (typeof o.phone === "string" && isValidPhone(o.phone)) {
+    out.phone = o.phone.replace(/[\s-]/g, "");
+  }
+  if (typeof o.address === "string" && o.address.trim()) {
+    out.address = o.address.trim().slice(0, MAX_ADDRESS_LEN);
+  }
+  if (typeof o.city === "string" && o.city.trim()) {
+    out.city = o.city.trim().slice(0, MAX_NAME_LEN);
+  }
+  return out;
 }
 
 const MAX_ORDER_ITEMS = 30;

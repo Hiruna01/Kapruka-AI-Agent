@@ -14,14 +14,20 @@ import {
   productDetailFromResult,
   detailFromProduct,
 } from "@/lib/products";
+import { trackingFromResult, type TrackingView } from "@/lib/tracking";
 import type { CartLineInput } from "@/lib/cart";
 import Markdown from "@/components/Markdown";
 import ProductCarousel from "@/components/ProductCarousel";
 import ProductDetailCard from "@/components/ProductDetailCard";
+import DeliveryTrackingCard from "@/components/DeliveryTrackingCard";
 import PayLinkCallout from "@/components/PayLinkCallout";
+import ChatPayLinkCard from "@/components/ChatPayLinkCard";
 import AgentActivity from "@/components/AgentActivity";
 import MemoryRecall from "@/components/MemoryRecall";
+import RecipientChooser from "@/components/RecipientChooser";
+import FinalizeCheckout, { type ChatCheckoutState } from "@/components/FinalizeCheckout";
 import { useAuth } from "@/components/auth/AuthProvider";
+import type { CheckoutProfile, RecipientChoice } from "@/lib/order";
 
 // Hidden client directives ([[add_to_cart:ID]], [[order_set:FIELD=VALUE]]) are
 // stripped authoritatively when the turn finishes; while text is still
@@ -84,10 +90,12 @@ function useTypewriter(target: string, streaming: boolean): string {
   return revealed;
 }
 
-/** One render block beneath an assistant turn: a browse shelf or a focus card. */
+/** One render block beneath an assistant turn: a browse shelf, a focus card, or
+ *  a delivery-tracking timeline. */
 type ProductBlock =
   | { kind: "carousel"; products: KaprukaProduct[] }
-  | { kind: "detail"; detail: KaprukaProductDetail };
+  | { kind: "detail"; detail: KaprukaProductDetail }
+  | { kind: "tracking"; tracking: TrackingView };
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
@@ -101,6 +109,14 @@ interface MessageListProps {
   onAddToCart: (line: CartLineInput) => void;
   /** Product currently open in the detail panel — highlighted in the shelf. */
   selectedProductId?: string | null;
+  /** Magic Checkout: the saved profile feeding the "Who's this for?" chips. */
+  checkoutProfile?: CheckoutProfile | null;
+  /** Magic Checkout: a quick-action pick from the recipient chooser. */
+  onChooseRecipient?: (choice: RecipientChoice) => void;
+  /** Magic Checkout (agent path): live state for the final-stage calendar card. */
+  checkout?: ChatCheckoutState;
+  /** "Edit order" on the in-chat pay-link card — reopens the editable panel. */
+  onEditPayLink?: () => void;
 }
 
 /**
@@ -116,6 +132,10 @@ export default function MessageList({
   onSelectProduct,
   onAddToCart,
   selectedProductId,
+  checkoutProfile,
+  onChooseRecipient,
+  checkout,
+  onEditPayLink,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const hasMessages = messages.length > 0;
@@ -132,13 +152,19 @@ export default function MessageList({
         ) : (
           <div className="flex flex-col gap-6 py-5 pb-8 sm:gap-8 sm:py-8">
             <AnimatePresence initial={false}>
-              {messages.map((m) => (
+              {messages
+                .filter((m) => !(m.role === "user" && m.hidden))
+                .map((m) => (
                 <MessageRow
                   key={m.id}
                   message={m}
                   onSelectProduct={onSelectProduct}
                   onAddToCart={onAddToCart}
                   selectedProductId={selectedProductId}
+                  checkoutProfile={checkoutProfile}
+                  onChooseRecipient={onChooseRecipient}
+                  checkout={checkout}
+                  onEditPayLink={onEditPayLink}
                 />
               ))}
             </AnimatePresence>
@@ -158,11 +184,19 @@ function MessageRow({
   onSelectProduct,
   onAddToCart,
   selectedProductId,
+  checkoutProfile,
+  onChooseRecipient,
+  checkout,
+  onEditPayLink,
 }: {
   message: ChatMessage;
   onSelectProduct: (product: KaprukaProduct) => void;
   onAddToCart: (line: CartLineInput) => void;
   selectedProductId?: string | null;
+  checkoutProfile?: CheckoutProfile | null;
+  onChooseRecipient?: (choice: RecipientChoice) => void;
+  checkout?: ChatCheckoutState;
+  onEditPayLink?: () => void;
 }) {
   const isUser = message.role === "user";
   const streaming = Boolean(message.streaming);
@@ -197,6 +231,11 @@ function MessageRow({
   // any multi-result search becomes a browse carousel.
   const blocks: ProductBlock[] = [];
   for (const result of message.toolResults ?? []) {
+    const tracking = trackingFromResult(result);
+    if (tracking) {
+      blocks.push({ kind: "tracking", tracking });
+      continue;
+    }
     const detail = productDetailFromResult(result);
     if (detail) {
       blocks.push({ kind: "detail", detail });
@@ -250,6 +289,27 @@ function MessageRow({
             <MemoryRecall items={message.recalls!} />
           )}
 
+          {/* Magic Checkout — the "Who's this for?" quick-action chips, when the
+              agent opened checkout. One tap prefills the panel. */}
+          {!isUser && message.showRecipientChooser && onChooseRecipient && (
+            <RecipientChooser
+              profile={checkoutProfile ?? null}
+              onChoose={onChooseRecipient}
+            />
+          )}
+
+          {/* Magic Checkout (agent path) — the final-stage delivery calendar +
+              "Place Order" button. The date is checked here before the pay link. */}
+          {!isUser && message.showDeliveryCalendar && checkout && (
+            <FinalizeCheckout checkout={checkout} />
+          )}
+
+          {/* In-chat pay-link card — rendered in the assistant column (not the
+              full-width tail) so it matches the calendar card's width on mobile. */}
+          {!isUser && message.payLinkOrder && (
+            <ChatPayLinkCard data={message.payLinkOrder} onEditOrder={onEditPayLink} />
+          )}
+
           {/* Thinking — a brief warm indicator before the first token / tool. */}
           {showThinking && <ThinkingDots />}
 
@@ -263,46 +323,42 @@ function MessageRow({
 
       {/* Product blocks — BETWEEN the intro and the recommendation. Full column,
           indented under the avatar; each fades up as it lands. */}
-      {blocks.map((block, i) =>
-        block.kind === "carousel" ? (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: easeOut }}
-            className="sm:pl-11"
-          >
-            <div className="mb-1.5 flex items-baseline justify-between gap-3 sm:mb-2.5">
-              <h3 className="font-display text-[1.05rem] font-semibold text-ink sm:text-subheading">
-                Handpicked for you
-              </h3>
-              <span className="shrink-0 text-caption text-ink-faint">
-                {block.products.length}{" "}
-                {block.products.length === 1 ? "result" : "results"}
-              </span>
-            </div>
-            <ProductCarousel
-              products={block.products}
-              selectedId={selectedProductId}
-              onAddToCart={onAddToCart}
-              onSelect={(id) => {
-                const product = block.products.find((p) => p.id === id);
-                if (product) onSelectProduct(product);
-              }}
-            />
-          </motion.div>
-        ) : (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: easeOut }}
-            className="sm:pl-11"
-          >
+      {blocks.map((block, i) => (
+        <motion.div
+          key={i}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: easeOut }}
+          className="sm:pl-11"
+        >
+          {block.kind === "carousel" ? (
+            <>
+              <div className="mb-1.5 flex items-baseline justify-between gap-3 sm:mb-2.5">
+                <h3 className="font-display text-[1.05rem] font-semibold text-ink sm:text-subheading">
+                  Handpicked for you
+                </h3>
+                <span className="shrink-0 text-caption text-ink-faint">
+                  {block.products.length}{" "}
+                  {block.products.length === 1 ? "result" : "results"}
+                </span>
+              </div>
+              <ProductCarousel
+                products={block.products}
+                selectedId={selectedProductId}
+                onAddToCart={onAddToCart}
+                onSelect={(id) => {
+                  const product = block.products.find((p) => p.id === id);
+                  if (product) onSelectProduct(product);
+                }}
+              />
+            </>
+          ) : block.kind === "tracking" ? (
+            <DeliveryTrackingCard data={block.tracking} />
+          ) : (
             <ProductDetailCard detail={block.detail} onAddToCart={onAddToCart} />
-          </motion.div>
-        ),
-      )}
+          )}
+        </motion.div>
+      ))}
 
       {/* Assistant RECOMMENDATION — the prose after the results, below the
           carousel. Aligned under the intro (no second avatar); types in place. */}

@@ -125,6 +125,27 @@ export function parseRecallDirectives(text: string): {
   return { recalls, cleanedText };
 }
 
+// Magic Checkout: at the start of checkout the agent asks "Who's this for?" and
+// appends `[[recipient_chooser]]`. The client renders quick-action chips ("For
+// me", "For Amma", "Someone new") from the saved profile — the agent never needs
+// to know the recipient names. Same hidden-directive contract as [[recall:…]].
+const CHOOSER_DIRECTIVE = /\[\[\s*recipient_chooser\s*\]\]/gi;
+
+/** Detect the `[[recipient_chooser]]` marker; strip it from displayed text. */
+export function parseChooserDirective(text: string): {
+  showChooser: boolean;
+  cleanedText: string;
+} {
+  CHOOSER_DIRECTIVE.lastIndex = 0;
+  const showChooser = CHOOSER_DIRECTIVE.test(text);
+  const cleanedText = text
+    .replace(CHOOSER_DIRECTIVE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { showChooser, cleanedText };
+}
+
 function customerHasData(c: MemoryCustomer | null): c is MemoryCustomer {
   if (!c) return false;
   return Boolean(

@@ -40,6 +40,46 @@ export interface CustomerProfile {
   name?: string;
 }
 
+// ── Magic Checkout: saved profile for cross-session prefill ─────────────────
+// The client fetches these from /api/memory and one-tap prefills the checkout
+// panel. Carries the recipient's full delivery details (phone/address) — the
+// whole point of "faster than the website". Saved only at an explicit checkout.
+
+export interface SavedRecipient {
+  name: string;
+  relationship?: string;
+  city?: string;
+  phone?: string;
+  address?: string;
+  dietary?: string[];
+  allergies?: string[];
+}
+
+export interface SavedCustomer {
+  /** The shopper's own display name — filled client-side from auth. */
+  name?: string;
+  default_city?: string;
+  default_address?: string;
+  default_phone?: string;
+}
+
+export interface CheckoutProfile {
+  customer: SavedCustomer | null;
+  recipients: SavedRecipient[];
+}
+
+/** The user's pick at the "Who's this for?" chooser. */
+export type RecipientChoice =
+  | { kind: "self" }
+  | { kind: "recipient"; name: string }
+  | { kind: "new" };
+
+/** What a one-tap prefill filled, for the panel's "🧠 Prefilled …" chip. */
+export interface PrefillResult {
+  draft: DraftOrder;
+  summary: string | null;
+}
+
 export interface OrderError {
   code: string | null;
   message: string;
@@ -302,18 +342,31 @@ export function orderErrorInfo(error: OrderError): {
 export function buildDraftContext(draft: DraftOrder, subtotal: string): string {
   const missing = draftMissing(draft);
   const filled = draftFilled(draft);
+  // The delivery DATE is collected on a calendar in chat — not by the agent —
+  // so surface the other missing fields separately and tell the agent to finish
+  // with [[delivery_calendar]] once they're all filled.
+  const missingNoDate = missing.filter((m) => m !== "delivery date");
+  const dateMissing = missing.includes("delivery date");
   return (
     "<order_draft>\n" +
-    "Checkout is in progress. Help the user complete the order: ask for ONE missing field " +
-    "at a time in a natural order, and never ask for something already filled. NEVER echo " +
-    "back the phone or address values. When the user provides a detail, confirm briefly and " +
-    "append a directive [[order_set:FIELD=VALUE]] (allowed FIELDs: recipient.name, " +
-    "recipient.phone, delivery.address, delivery.city, delivery.date, delivery.location_type, " +
-    "delivery.instructions, sender.name, sender.anonymous, gift_message). For delivery.city use " +
-    "a canonical Kapruka city. Confirm the whole order before the user presses 'Create pay link' " +
-    "— never imply you placed the order yourself. Do not re-list the full order in prose.\n" +
+    "Checkout is in progress (you lead it in chat). Collect any missing field below by asking " +
+    "the customer for ALL of them together in ONE short message, and append one directive per " +
+    "field [[order_set:FIELD=VALUE]] (allowed FIELDs: recipient.name, recipient.phone, " +
+    "delivery.address, delivery.city, delivery.location_type, delivery.instructions, sender.name, " +
+    "sender.anonymous, gift_message). NEVER echo back the phone or address values. Use a canonical " +
+    "Kapruka city for delivery.city (verify via kapruka_list_delivery_cities). " +
+    "DELIVERY DATE: never ASK for it in text and never invent one. If the customer EXPLICITLY states a " +
+    "date, set it with [[order_set:delivery.date=YYYY-MM-DD]] (Asia/Colombo, today or later) so the " +
+    "calendar preselects and re-checks it; otherwise leave it blank for the customer to pick on the " +
+    "calendar. Once every OTHER field is filled, give a one-line summary (items, who " +
+    "it's for, city — never the phone/address) and append [[delivery_calendar]] at the very END: the " +
+    "app then shows a calendar that checks delivery availability and a 'Place Order' button that " +
+    "creates the pay link. If the customer already mentioned a date, STILL append [[delivery_calendar]] " +
+    "(it preselects and re-checks that date) — don't re-ask for it. Never call kapruka_create_order " +
+    "yourself and never imply you placed the order.\n" +
     `Filled: ${filled.length ? filled.join(", ") : "(none yet)"}\n` +
-    `Missing: ${missing.length ? missing.join(", ") : "(none — ready to create the pay link)"}\n` +
+    `Still need (besides date): ${missingNoDate.length ? missingNoDate.join(", ") : "(nothing — append [[delivery_calendar]] now)"}\n` +
+    `Delivery date: ${dateMissing ? "to be picked on the calendar" : "provided (the calendar will re-check it)"}\n` +
     `Items: ${draft.cart.length} · Subtotal: ${subtotal}\n` +
     "</order_draft>"
   );
@@ -358,4 +411,165 @@ export function parseOrderDirectives(text: string): {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return { sets, cleanedText };
+}
+
+// ── Agent → client: place the order ([[place_order]]) ──────────────────────
+// The agent never calls create_order itself (it can't see the recipient's saved
+// phone/address). Instead, once the user confirms, it appends `[[place_order]]`
+// and the CLIENT — which holds the full draft incl. PII — places the order via
+// /api/order and drops the pay link into chat. Same hidden-directive contract.
+const PLACE_ORDER_DIRECTIVE = /\[\[\s*place_order\s*\]\]/gi;
+
+/** Detect the `[[place_order]]` marker; strip it from displayed text. */
+export function parsePlaceOrderDirective(text: string): {
+  placeOrder: boolean;
+  cleanedText: string;
+} {
+  PLACE_ORDER_DIRECTIVE.lastIndex = 0;
+  const placeOrder = PLACE_ORDER_DIRECTIVE.test(text);
+  const cleanedText = text
+    .replace(PLACE_ORDER_DIRECTIVE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { placeOrder, cleanedText };
+}
+
+// Agent path final stage: instead of asking for the date in text, the agent
+// appends `[[delivery_calendar]]` and the chat renders a calendar (delivery
+// availability check) + a "Place Order" button that creates the pay link.
+const CALENDAR_DIRECTIVE = /\[\[\s*delivery_calendar\s*\]\]/gi;
+
+/** Detect the `[[delivery_calendar]]` marker; strip it from displayed text. */
+export function parseDeliveryCalendarDirective(text: string): {
+  showCalendar: boolean;
+  cleanedText: string;
+} {
+  CALENDAR_DIRECTIVE.lastIndex = 0;
+  const showCalendar = CALENDAR_DIRECTIVE.test(text);
+  const cleanedText = text
+    .replace(CALENDAR_DIRECTIVE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { showCalendar, cleanedText };
+}
+
+// Agent → client: who the order is for. When the customer says "for me" / "for
+// Amma" in chat (not via the chip), the agent appends [[checkout_for:self]] or
+// [[checkout_for:<saved name>]]; the client then prefills the draft from the
+// saved profile — the REAL name + phone + address + city — so the agent never
+// has to ask for (or guess) the phone or name. Mirrors the chooser-chip prefill.
+const CHECKOUT_FOR_DIRECTIVE = /\[\[\s*checkout_for\s*:\s*([^\]]+?)\s*\]\]/gi;
+
+/** Extract the `[[checkout_for:TARGET]]` target ("self" or a recipient name). */
+export function parseCheckoutForDirective(text: string): {
+  target: string | null;
+  cleanedText: string;
+} {
+  CHECKOUT_FOR_DIRECTIVE.lastIndex = 0;
+  const m = CHECKOUT_FOR_DIRECTIVE.exec(text);
+  const target = m ? m[1].trim() : null;
+  const cleanedText = text
+    .replace(CHECKOUT_FOR_DIRECTIVE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { target, cleanedText };
+}
+
+// ── Magic Checkout: one-tap prefill + save-back ─────────────────────────────
+
+/** Apply a list of (field, value) pairs through the single write path, tracking
+ *  which delivery/recipient labels got filled (for the prefill chip). */
+function applyPrefill(
+  draft: DraftOrder,
+  pairs: Array<{ field: OrderField; value?: string; label?: string }>,
+): PrefillResult {
+  let d = draft;
+  const filled: string[] = [];
+  for (const { field, value, label } of pairs) {
+    const v = value?.trim();
+    if (!v) continue;
+    d = setDraftField(d, field, v);
+    if (label) filled.push(label);
+  }
+  const summary = filled.length ? filled.join(", ") : null;
+  return { draft: d, summary };
+}
+
+/** "For me" — prefill the recipient + delivery + sender from the shopper's own
+ *  saved profile. The shopper IS the recipient here. */
+export function prefillForSelf(
+  draft: DraftOrder,
+  customer: SavedCustomer | null,
+  displayName?: string | null,
+): PrefillResult {
+  const name = (customer?.name || displayName || "").trim();
+  const res = applyPrefill(draft, [
+    { field: "recipient.name", value: name, label: "name" },
+    { field: "recipient.phone", value: customer?.default_phone, label: "phone" },
+    { field: "delivery.address", value: customer?.default_address, label: "address" },
+    { field: "delivery.city", value: customer?.default_city, label: "city" },
+    { field: "sender.name", value: name },
+  ]);
+  return {
+    draft: res.draft,
+    summary: res.summary ? `Prefilled your ${res.summary}` : null,
+  };
+}
+
+/** "For Amma" — prefill the recipient + delivery from a saved recipient, and the
+ *  sender from the shopper's own name. */
+export function prefillForRecipient(
+  draft: DraftOrder,
+  recipient: SavedRecipient,
+  displayName?: string | null,
+): PrefillResult {
+  const res = applyPrefill(draft, [
+    { field: "recipient.name", value: recipient.name, label: "name" },
+    { field: "recipient.phone", value: recipient.phone, label: "phone" },
+    { field: "delivery.address", value: recipient.address, label: "address" },
+    { field: "delivery.city", value: recipient.city, label: "city" },
+    { field: "sender.name", value: displayName ?? undefined },
+  ]);
+  const who = recipient.name.trim() || "their";
+  return {
+    draft: res.draft,
+    summary: res.summary ? `Prefilled ${who}'s ${res.summary}` : null,
+  };
+}
+
+/**
+ * What the client asks the server to persist after a successful checkout, so the
+ * NEXT order for the same person (or self) is one-tap. `self` updates the
+ * shopper's own defaults; `recipient` upserts a saved recipient by name. Built
+ * from the placed draft — phone/address are persisted ONLY here, on an explicit
+ * order (never from Haiku extraction).
+ */
+export interface CheckoutSaveProfile {
+  scope: "self" | "recipient";
+  name: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+}
+
+/** Derive the save-profile from a placed draft. `self` when the recipient name
+ *  matches the signed-in shopper, otherwise a named recipient. */
+export function buildSaveProfile(
+  draft: DraftOrder,
+  displayName?: string | null,
+): CheckoutSaveProfile {
+  const name = draft.recipient.name.trim();
+  const isSelf =
+    Boolean(displayName) &&
+    name.toLowerCase() === (displayName ?? "").trim().toLowerCase();
+  return {
+    scope: isSelf ? "self" : "recipient",
+    name,
+    phone: draft.recipient.phone.trim() || undefined,
+    address: draft.delivery.address.trim() || undefined,
+    city: draft.delivery.city.trim() || undefined,
+  };
 }

@@ -27,6 +27,12 @@ import type {
   RecipientProfileData,
   RecipientRow,
 } from "@/lib/supabase/memory";
+import type {
+  CheckoutProfile,
+  CheckoutSaveProfile,
+  SavedCustomer,
+  SavedRecipient,
+} from "@/lib/order";
 
 /** How many recent orders to surface — recent history, not the whole archive. */
 const RECENT_ORDERS = 3;
@@ -109,6 +115,51 @@ function projectOrder(row: OrderHistoryRow): MemoryOrder {
   return out;
 }
 
+// ── customer_profile column ↔ logical-profile mapping (migration 0003) ───────
+// The identity/PII fields live in real columns; the soft attributes stay in the
+// `profile` jsonb. These helpers keep the rest of the file working on ONE logical
+// CustomerProfileData object, so the split is invisible to merge/projection code.
+
+/** Columns to select for the full logical profile. */
+const CUSTOMER_COLUMNS = "full_name, default_phone, default_address, default_city, profile";
+
+type CustomerRow = Pick<
+  CustomerProfileRow,
+  "full_name" | "default_phone" | "default_address" | "default_city" | "profile"
+>;
+
+/** Combine the promoted columns + the jsonb into one logical CustomerProfileData
+ *  (plus the shopper's name, which lives only in a column). */
+function rowToCustomer(row: CustomerRow | null): {
+  data: CustomerProfileData;
+  fullName: string | null;
+} {
+  const jsonb = (row?.profile ?? {}) as CustomerProfileData;
+  const data: CustomerProfileData = {
+    ...jsonb,
+    ...(row?.default_city ? { default_city: row.default_city } : {}),
+    ...(row?.default_address ? { default_address: row.default_address } : {}),
+    ...(row?.default_phone ? { default_phone: row.default_phone } : {}),
+  };
+  return { data, fullName: row?.full_name ?? null };
+}
+
+/** Split a logical profile back into the promoted columns + the leftover jsonb. */
+function customerToRow(data: CustomerProfileData): {
+  default_phone: string | null;
+  default_address: string | null;
+  default_city: string | null;
+  profile: CustomerProfileData;
+} {
+  const { default_phone, default_address, default_city, ...rest } = data;
+  return {
+    default_phone: default_phone ?? null,
+    default_address: default_address ?? null,
+    default_city: default_city ?? null,
+    profile: rest, // preferences, sizes, brands, dietary
+  };
+}
+
 /**
  * Load a signed-in user's memory via the SERVICE-ROLE client. RLS is bypassed
  * here (trusted server context, scoped explicitly by user_id), which keeps this
@@ -136,7 +187,7 @@ export async function loadMemoryForUser(
   const [profileRes, recipientsRes, ordersRes] = await Promise.all([
     supabase
       .from("customer_profile")
-      .select("profile")
+      .select(CUSTOMER_COLUMNS)
       .eq("user_id", userId)
       .maybeSingle(),
     supabase
@@ -148,9 +199,8 @@ export async function loadMemoryForUser(
     ordersQuery ?? Promise.resolve(null),
   ]);
 
-  const profile = (profileRes.data as Pick<CustomerProfileRow, "profile"> | null)
-    ?.profile;
-  if (profile) {
+  const { data: profile } = rowToCustomer(profileRes.data as CustomerRow | null);
+  if (profileRes.data) {
     // Carry the whole profile — default city + address, preferences, brands,
     // sizes, dietary. (default_address is the customer's OWN address, used to
     // prefill their delivery; the system prompt forbids echoing it back.)
@@ -187,6 +237,142 @@ export async function loadMemory(
   return getAnonMemory(sessionId);
 }
 
+// ── MAGIC CHECKOUT: client-facing profile (prefill) ─────────────────────────
+// A richer projection than <memory>: it carries the recipient's phone + address
+// so the client can one-tap prefill the checkout panel. Returned to the SAME
+// authenticated user it belongs to (their own data), so there's no "echo PII"
+// concern — that rule is about the agent broadcasting it into chat.
+
+function projectSavedRecipient(row: RecipientRow): SavedRecipient {
+  const p = row.profile ?? {};
+  const out: SavedRecipient = { name: row.name };
+  if (row.relationship) out.relationship = row.relationship;
+  if (row.city) out.city = row.city;
+  if (row.phone) out.phone = row.phone;
+  if (row.address) out.address = row.address;
+  if (p.dietary?.length) out.dietary = p.dietary;
+  if (p.allergies?.length) out.allergies = p.allergies;
+  return out;
+}
+
+/** Load a signed-in user's saved profile + recipients (with delivery details). */
+export async function loadCheckoutProfileForUser(
+  userId: string,
+): Promise<CheckoutProfile> {
+  const supabase = getSupabaseServiceClient();
+  const [profileRes, recipientsRes] = await Promise.all([
+    supabase.from("customer_profile").select(CUSTOMER_COLUMNS).eq("user_id", userId).maybeSingle(),
+    supabase
+      .from("recipients")
+      .select("name, relationship, city, phone, address, profile")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(MAX_RECIPIENTS),
+  ]);
+
+  const { data: profile, fullName } = rowToCustomer(profileRes.data as CustomerRow | null);
+  let customer: SavedCustomer | null = null;
+  if (profileRes.data) {
+    customer = {
+      // The shopper's real name now comes from the DB column (not just the
+      // client's display name), so prefill never falls back to "Me".
+      ...(fullName ? { name: fullName } : {}),
+      ...(profile.default_city ? { default_city: profile.default_city } : {}),
+      ...(profile.default_address ? { default_address: profile.default_address } : {}),
+      ...(profile.default_phone ? { default_phone: profile.default_phone } : {}),
+    };
+  }
+
+  const recipients = Array.isArray(recipientsRes.data)
+    ? (recipientsRes.data as RecipientRow[]).map(projectSavedRecipient)
+    : [];
+
+  return { customer, recipients };
+}
+
+/** Anonymous fallback: names/cities from the session store (no phone/address —
+ *  we never persist anonymous PII). */
+export function getAnonCheckoutProfile(sessionId: string | null): CheckoutProfile {
+  const state = getAnonMemory(sessionId);
+  const customer: SavedCustomer | null = state.customer
+    ? {
+        ...(state.customer.default_city ? { default_city: state.customer.default_city } : {}),
+        ...(state.customer.default_address
+          ? { default_address: state.customer.default_address }
+          : {}),
+      }
+    : null;
+  const recipients: SavedRecipient[] = state.recipients.map((r) => ({
+    name: r.name,
+    ...(r.relationship ? { relationship: r.relationship } : {}),
+    ...(r.city ? { city: r.city } : {}),
+    ...(r.dietary?.length ? { dietary: r.dietary } : {}),
+    ...(r.allergies?.length ? { allergies: r.allergies } : {}),
+  }));
+  return { customer, recipients };
+}
+
+/**
+ * Persist the save-back profile after a successful checkout (signed-in only).
+ * `self` updates the shopper's own default phone/address/city; `recipient`
+ * upserts a saved recipient by name. Best-effort — a failed write never breaks
+ * the order. This is the ONE place phone/address are stored.
+ */
+export async function saveCheckoutProfile(
+  userId: string,
+  save: CheckoutSaveProfile,
+): Promise<void> {
+  const supabase = getSupabaseServiceClient();
+
+  if (save.scope === "self") {
+    const { data } = await supabase
+      .from("customer_profile")
+      .select(CUSTOMER_COLUMNS)
+      .eq("user_id", userId)
+      .maybeSingle();
+    const { data: existing } = rowToCustomer(data as CustomerRow | null);
+    const merged: CustomerProfileData = { ...existing };
+    if (save.phone) merged.default_phone = save.phone;
+    if (save.address) merged.default_address = save.address;
+    if (save.city) merged.default_city = save.city;
+    await supabase.from("customer_profile").upsert(
+      {
+        user_id: userId,
+        // The recipient name on a "for me" order IS the shopper's name — persist
+        // it so the next checkout knows who they are.
+        ...(save.name ? { full_name: save.name } : {}),
+        ...customerToRow(merged),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+    return;
+  }
+
+  // recipient scope — match by case-insensitive name, update or insert.
+  const { data: rows } = await supabase
+    .from("recipients")
+    .select("id, name")
+    .eq("user_id", userId)
+    .ilike("name", save.name);
+  const hit = (rows as Pick<RecipientRow, "id" | "name">[] | null)?.find(
+    (x) => x.name.trim().toLowerCase() === save.name.trim().toLowerCase(),
+  );
+  const fields: Record<string, unknown> = {};
+  if (save.phone) fields.phone = save.phone;
+  if (save.address) fields.address = save.address;
+  if (save.city) fields.city = save.city;
+
+  if (hit) {
+    await supabase
+      .from("recipients")
+      .update({ ...fields, updated_at: new Date().toISOString() })
+      .eq("id", hit.id);
+  } else {
+    await supabase.from("recipients").insert({ user_id: userId, name: save.name, ...fields });
+  }
+}
+
 // ── WRITE-BACK ──────────────────────────────────────────────────────────────
 
 /** Persist validated facts to the DB (signed-in), merging not clobbering. */
@@ -196,14 +382,15 @@ async function persistFactsForUser(userId: string, facts: ExtractedFacts): Promi
   if (facts.customer) {
     const { data } = await supabase
       .from("customer_profile")
-      .select("profile")
+      .select(CUSTOMER_COLUMNS)
       .eq("user_id", userId)
       .maybeSingle();
-    const existing = ((data as { profile?: CustomerProfileData } | null)?.profile ??
-      {}) as CustomerProfileData;
+    const { data: existing } = rowToCustomer(data as CustomerRow | null);
     const merged = mergeCustomerData(existing, facts.customer);
+    // Split back into columns + jsonb; full_name is left untouched (extraction
+    // never produces a name, so an existing row keeps it on the upsert).
     await supabase.from("customer_profile").upsert(
-      { user_id: userId, profile: merged, updated_at: new Date().toISOString() },
+      { user_id: userId, ...customerToRow(merged), updated_at: new Date().toISOString() },
       { onConflict: "user_id" },
     );
   }

@@ -20,10 +20,20 @@ export interface CustomerProfileData {
   dietary?: string[];
   default_city?: string;
   default_address?: string;
+  /** The shopper's own phone, saved at checkout for Magic Checkout prefill. */
+  default_phone?: string;
 }
 
 export interface CustomerProfileRow {
   user_id: string;
+  // Identity/PII fields promoted to columns (migration 0003). The shopper's own
+  // name + default delivery details — validated, queried, written at checkout.
+  full_name: string | null;
+  default_phone: string | null;
+  default_address: string | null;
+  default_city: string | null;
+  // The flexible bag: preferences, sizes, brands, dietary (the promoted keys are
+  // NO LONGER stored here — they live in the columns above).
   profile: CustomerProfileData;
   updated_at: string;
 }
@@ -42,6 +52,9 @@ export interface RecipientRow {
   name: string;
   relationship: string | null;
   city: string | null;
+  /** Saved delivery details for Magic Checkout prefill (written only at checkout). */
+  phone: string | null;
+  address: string | null;
   profile: RecipientProfileData;
   updated_at: string;
 }

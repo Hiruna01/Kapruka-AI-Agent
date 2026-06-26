@@ -11,7 +11,11 @@ import CartDrawer from "@/components/CartDrawer";
 import CheckoutPanel from "@/components/CheckoutPanel";
 import SignInNudge from "@/components/auth/SignInNudge";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { getClientSessionId, parseRecallDirectives } from "@/lib/memory";
+import {
+  getClientSessionId,
+  parseChooserDirective,
+  parseRecallDirectives,
+} from "@/lib/memory";
 import { detectMode } from "@/lib/mode";
 import {
   buildProductLedger,
@@ -35,15 +39,25 @@ import {
   buildDraftContext,
   buildOrderPayload,
   buildReceiptContext,
+  buildSaveProfile,
   emptyDraft,
+  orderErrorInfo,
+  parseCheckoutForDirective,
+  parseDeliveryCalendarDirective,
   parseOrderDirectives,
+  parsePlaceOrderDirective,
+  prefillForRecipient,
+  prefillForSelf,
   setDraftField,
   setDraftIcing,
   syncDraftCart,
+  type CheckoutProfile,
   type CustomerProfile,
   type DraftOrder,
   type OrderError,
   type OrderField,
+  type PrefillResult,
+  type RecipientChoice,
 } from "@/lib/order";
 import { formatPrice } from "@/lib/types";
 import type { DeliveryResolved } from "@/lib/delivery";
@@ -73,9 +87,20 @@ interface ChatContainerProps {
   customerProfile?: CustomerProfile;
 }
 
+/** Options for an outgoing turn — used by the Magic Checkout chooser to hand the
+ *  agent context without a visible bubble and with a freshly prefilled draft. */
+interface SendOptions {
+  /** Send to the agent for context but don't render a user bubble. */
+  hidden?: boolean;
+  /** A draft to use for this turn's <order_draft> (before setState flushes). */
+  draft?: DraftOrder;
+  /** Treat this turn as in-checkout (inject <order_draft>) even if not yet set. */
+  startCheckout?: boolean;
+}
+
 export default function ChatContainer({ customerProfile }: ChatContainerProps = {}) {
   // Auth session — its access token lets /api/chat fetch this user's memory.
-  const { session } = useAuth();
+  const { session, displayName } = useAuth();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -95,11 +120,20 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   // to the create_order schema. Persists across re-opens until ordered/cleared.
   const [draftOrder, setDraftOrder] = useState<DraftOrder>(emptyDraft);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  // Checkout has begun (chooser pick OR panel opened): drives <order_draft>
+  // injection + the agent-led chat checkout, independent of panel visibility.
+  const [checkoutStarted, setCheckoutStarted] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  // The validated delivery result (date/city/available) — gates the in-chat
+  // "Place Order" button so the pay link is never created without a checked date.
+  const [deliveryResolved, setDeliveryResolved] = useState<DeliveryResolved | null>(null);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderResult, setOrderResult] = useState<KaprukaOrderResult | null>(null);
   const [orderError, setOrderError] = useState<OrderError | null>(null);
-  const [prefilledFromProfile, setPrefilledFromProfile] = useState(false);
+  // What a one-tap prefill filled (drives the panel's "🧠 Prefilled …" chip).
+  const [prefillSummary, setPrefillSummary] = useState<string | null>(null);
+  // Saved profile for Magic Checkout's "Who's this for?" chips + one-tap prefill.
+  const [checkoutProfile, setCheckoutProfile] = useState<CheckoutProfile | null>(null);
   // One-shot receipt context for the model (injected once, post-order); and a
   // flag that the order is placed (so we stop injecting the draft status).
   const pendingReceipt = useRef<string | null>(null);
@@ -119,8 +153,33 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   // Products the user has opened (most recent first) — feeds the memory ledger.
   const viewedProducts = useRef<KaprukaProduct[]>([]);
 
+  // Magic Checkout: load the saved profile (own defaults + saved recipients) so
+  // the "Who's this for?" chips and one-tap prefill have data. Re-fetched when
+  // auth changes; the shopper's display name is folded into `customer.name`.
+  useEffect(() => {
+    let cancelled = false;
+    const headers: Record<string, string> = {
+      "x-kapruka-session": getClientSessionId(),
+    };
+    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+    fetch("/api/memory", { headers })
+      .then((r) => (r.ok ? (r.json() as Promise<CheckoutProfile>) : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const customer =
+          data.customer || displayName
+            ? { ...(data.customer ?? {}), name: data.customer?.name || displayName || undefined }
+            : null;
+        setCheckoutProfile({ customer, recipients: data.recipients ?? [] });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [session, displayName]);
+
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, opts?: SendOptions) => {
       const trimmed = text.trim();
       if (!trimmed || isLoading) return;
 
@@ -130,6 +189,9 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         id: crypto.randomUUID(),
         role: "user",
         content: trimmed,
+        // A hidden turn (e.g. the "someone new" chip) reaches the agent for
+        // context but never renders as a user bubble.
+        ...(opts?.hidden ? { hidden: true } : {}),
       };
 
       // Full conversation history, reduced to the {role, content} the API wants.
@@ -144,15 +206,22 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
       //  • during checkout → the draft status (filled vs missing, no values)
       //  • otherwise → the cart summary.
       // Only ids/names/prices/qty/field-names ever reach the model — never PII.
+      // Checkout is "active" once started — by a chooser pick OR by opening the
+      // panel. The agent then gets <order_draft> (filled-vs-missing status) and
+      // drives the chat checkout. `opts.draft` lets a chip pass its freshly
+      // prefilled draft synchronously, before the setState has flushed.
+      const effDraft = opts?.draft ?? draftOrder;
+      const inCheckout =
+        (opts?.startCheckout || checkoutStarted) && !orderedRef.current;
       const ledger = buildProductLedger(messages, viewedProducts.current);
       let phaseContext: string | null;
       if (pendingReceipt.current) {
         phaseContext = pendingReceipt.current;
         pendingReceipt.current = null;
-      } else if (checkoutOpen && !orderedRef.current) {
+      } else if (inCheckout) {
         const sub = cartSubtotalPrice(cart);
         phaseContext = buildDraftContext(
-          draftOrder,
+          effDraft,
           sub ? formatPrice(sub) : "Rs 0",
         );
       } else {
@@ -227,8 +296,42 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         const cartParse = parseCartDirectives(raw);
         const orderParse = parseOrderDirectives(cartParse.cleanedText);
         const recallParse = parseRecallDirectives(orderParse.cleanedText);
+        const chooserParse = parseChooserDirective(recallParse.cleanedText);
+        const calendarParse = parseDeliveryCalendarDirective(chooserParse.cleanedText);
+        const forParse = parseCheckoutForDirective(calendarParse.cleanedText);
+        // Strip any stray [[place_order]] (the agent now finalises via the
+        // in-chat calendar's "Place Order" button, not this directive).
+        const placeParse = parsePlaceOrderDirective(forParse.cleanedText);
 
-        // Agent → draft: fill checkout fields the user gave in chat.
+        // Any agent checkout directive means checkout is underway — turn on the
+        // cart-sync (so the draft carries the bag) even when the user got here by
+        // TYPING "for me" instead of clicking a chip.
+        if (forParse.target || calendarParse.showCalendar) {
+          setCheckoutStarted(true);
+        }
+
+        // [[checkout_for:self|name]] — the customer told the agent who it's for in
+        // chat. Prefill the draft from the saved profile (REAL name + phone +
+        // address + city), exactly like the chooser chip, so the agent needn't ask
+        // for or guess the phone/name. Runs BEFORE order_set so a same-turn
+        // order_set (e.g. the date) layers on top of the prefill.
+        if (forParse.target) {
+          const synced = syncDraftCart(draftOrder, cart);
+          let res: PrefillResult = { draft: synced, summary: null };
+          if (forParse.target.toLowerCase() === "self") {
+            res = prefillForSelf(synced, checkoutProfile?.customer ?? null, displayName);
+          } else {
+            const r = checkoutProfile?.recipients.find(
+              (x) => x.name.trim().toLowerCase() === forParse.target!.toLowerCase(),
+            );
+            if (r) res = prefillForRecipient(synced, r, displayName);
+          }
+          setDraftOrder(res.draft);
+          setPrefillSummary(res.summary);
+        }
+
+        // Agent → draft: fill checkout fields the user gave in chat. Updater form
+        // so it builds on any checkout_for prefill committed just above.
         if (orderParse.sets.length > 0) {
           setDraftOrder((prev) =>
             orderParse.sets.reduce(
@@ -275,9 +378,16 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         }
 
         // Replace raw with the fully cleaned text, drop the live activity
-        // surface, and commit any memory-recall chips (they persist).
-        raw = recallParse.cleanedText;
-        patch({ activities: [], streaming: false, recalls: recallParse.recalls });
+        // surface, and commit memory-recall chips, the "Who's this for?" chooser
+        // flag, and the final-stage delivery-calendar flag.
+        raw = placeParse.cleanedText;
+        patch({
+          activities: [],
+          streaming: false,
+          recalls: recallParse.recalls,
+          showRecipientChooser: chooserParse.showChooser,
+          showDeliveryCalendar: calendarParse.showCalendar,
+        });
       };
 
       try {
@@ -416,7 +526,16 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         setIsLoading(false);
       }
     },
-    [isLoading, messages, cart, checkoutOpen, draftOrder, session],
+    [
+      isLoading,
+      messages,
+      cart,
+      checkoutStarted,
+      draftOrder,
+      session,
+      checkoutProfile,
+      displayName,
+    ],
   );
 
   // Tapping a card opens the detail panel and fetches the full product.
@@ -486,31 +605,112 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     setCart((prev) => removeLine(prev, variantId));
   }, []);
 
-  // Open checkout: sync the draft's items from the cart, optionally seed the
-  // SENDER (never the recipient) from a saved profile, and reset order state.
-  const handleCheckout = useCallback(() => {
-    setCartOpen(false);
-    orderedRef.current = false;
-    pendingReceipt.current = null;
-    setOrderResult(null);
-    setOrderError(null);
-    setDeliveryFee(null);
-    setDraftOrder((prev) => {
-      let next = syncDraftCart(prev, cart);
-      if (customerProfile?.name && !next.sender.name) {
-        next = setDraftField(next, "sender.name", customerProfile.name);
-        setPrefilledFromProfile(true);
+  // Reset order state and prefill the draft via `prefill` (a pure transform of
+  // the cart-synced draft), surfacing what it filled as the panel's "🧠 Prefilled
+  // …" chip and marking checkout started. Returns the prefilled draft so a caller
+  // can pass it straight to the agent before setState flushes. `openPanel` only
+  // for the manual (cart-drawer) path — the chooser leaves the panel closed and
+  // lets the agent drive, while the panel stays in sync via the shared draft.
+  const applyCheckoutPrefill = useCallback(
+    (prefill: (draft: DraftOrder) => PrefillResult, openPanel: boolean): DraftOrder => {
+      orderedRef.current = false;
+      pendingReceipt.current = null;
+      setOrderResult(null);
+      setOrderError(null);
+      setDeliveryFee(null);
+      setDeliveryResolved(null);
+      const { draft, summary } = prefill(syncDraftCart(draftOrder, cart));
+      setDraftOrder(draft);
+      setPrefillSummary(summary);
+      setCheckoutStarted(true);
+      if (openPanel) {
+        setCartOpen(false);
+        setCheckoutOpen(true);
       }
-      return next;
-    });
-    setCheckoutOpen(true);
-  }, [cart, customerProfile]);
+      return draft;
+    },
+    [cart, draftOrder],
+  );
 
-  // Keep the draft's items in sync if the cart changes while checkout is open.
+  // Open checkout from the cart drawer — seed only the SENDER from the shopper's
+  // name (no recipient assumptions; the chooser handles "who's this for").
+  const handleCheckout = useCallback(() => {
+    const senderName = customerProfile?.name || displayName || "";
+    applyCheckoutPrefill(
+      (draft) =>
+        senderName && !draft.sender.name.trim()
+          ? { draft: setDraftField(draft, "sender.name", senderName), summary: null }
+          : { draft, summary: null },
+      true,
+    );
+  }, [customerProfile, displayName, applyCheckoutPrefill]);
+
+  // Magic Checkout — a pick from the "Who's this for?" chips. "For me" / "For
+  // <name>" one-tap PREFILL the draft (synced to the panel) and hand the agent a
+  // short message so it drives the rest of checkout in chat — WITHOUT opening the
+  // panel. "Someone new" nudges the agent (hidden bubble) to collect details.
+  const handleChooseRecipient = useCallback(
+    (choice: RecipientChoice) => {
+      if (choice.kind === "new") {
+        // Seed the sender from the signed-in shopper so only the recipient's
+        // details remain to collect (the date comes from the calendar later).
+        const senderName = customerProfile?.name || displayName || "";
+        let draft = syncDraftCart(draftOrder, cart);
+        if (senderName && !draft.sender.name.trim()) {
+          draft = setDraftField(draft, "sender.name", senderName);
+        }
+        setDraftOrder(draft);
+        setPrefillSummary(null);
+        setCheckoutStarted(true);
+        // Hidden: the agent asks for the new recipient's details directly, with
+        // no visible "it's for someone new" user bubble. NOT the date — that's
+        // picked on the calendar at the final stage.
+        sendMessage(
+          "The order is for someone new. Ask me for their name, phone number, " +
+            "delivery address, and city — all in one message. (I'll pick the " +
+            "delivery date on a calendar afterwards.)",
+          { hidden: true, draft, startCheckout: true },
+        );
+        return;
+      }
+      if (choice.kind === "self") {
+        const draft = applyCheckoutPrefill(
+          (d) => prefillForSelf(d, checkoutProfile?.customer ?? null, displayName),
+          false,
+        );
+        sendMessage("This order is for me.", { draft, startCheckout: true });
+        return;
+      }
+      const recipient =
+        checkoutProfile?.recipients.find(
+          (r) => r.name.trim().toLowerCase() === choice.name.trim().toLowerCase(),
+        ) ?? { name: choice.name };
+      const draft = applyCheckoutPrefill(
+        (d) => prefillForRecipient(d, recipient, displayName),
+        false,
+      );
+      sendMessage(`This order is for ${recipient.name}.`, {
+        draft,
+        startCheckout: true,
+      });
+    },
+    [
+      checkoutProfile,
+      displayName,
+      customerProfile,
+      cart,
+      draftOrder,
+      applyCheckoutPrefill,
+      sendMessage,
+    ],
+  );
+
+  // Keep the draft's items in sync if the cart changes once checkout has begun
+  // (whether driven by the agent in chat or edited in the panel — same draft).
   useEffect(() => {
-    if (!checkoutOpen) return;
+    if (!checkoutStarted) return;
     setDraftOrder((prev) => syncDraftCart(prev, cart));
-  }, [cart, checkoutOpen]);
+  }, [cart, checkoutStarted]);
 
   // The single write path used by the form (the agent uses it via directives).
   const handleOrderField = useCallback((field: OrderField, value: string) => {
@@ -524,14 +724,27 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
 
   const handleDeliveryResolved = useCallback((r: DeliveryResolved | null) => {
     setDeliveryFee(r?.fee ?? null);
+    // Only treat an AVAILABLE result as a resolved date (gates Place Order).
+    setDeliveryResolved(r?.available ? r : null);
     if (r?.date) setDraftOrder((prev) => setDraftField(prev, "delivery.date", r.date));
   }, []);
 
-  // Explicit confirmation gate — never auto-fired. Places the (test-mode) order.
-  const handleCreateOrder = useCallback(async () => {
+  // Place the (test-mode) order from the current draft and return the result.
+  // Shared by BOTH paths: the panel's "Create pay link" button and the agent's
+  // [[place_order]] directive. The client holds the full draft (incl. saved PII),
+  // so the agent never needs the phone/address to produce a pay link.
+  const submitOrder = useCallback(async (): Promise<{
+    result: KaprukaOrderResult | null;
+    error: OrderError | null;
+  }> => {
+    if (orderedRef.current) return { result: null, error: null };
     setOrderSubmitting(true);
     setOrderError(null);
     try {
+      // Always build the payload from a cart-synced draft so the order never goes
+      // out with an empty bag — the agent path may not have run the sync effect
+      // (e.g. the user typed "for me" rather than clicking a chip).
+      const draft = syncDraftCart(draftOrder, cart);
       // Line items for order_history (id/name/qty/price) — drawn from the cart,
       // which carries names + prices the create_order payload doesn't. The
       // bearer token + session id let the server attribute the order to its
@@ -549,10 +762,18 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
       if (session?.access_token) {
         headers.Authorization = `Bearer ${session.access_token}`;
       }
+      // Magic Checkout: ask the server to remember these delivery details (for
+      // self or the named recipient) so the next order is one-tap. Signed-in
+      // only — anonymous PII is never persisted.
+      const saveProfile = session ? buildSaveProfile(draft, displayName) : undefined;
       const res = await fetch("/api/order", {
         method: "POST",
         headers,
-        body: JSON.stringify({ payload: buildOrderPayload(draftOrder), items: historyItems }),
+        body: JSON.stringify({
+          payload: buildOrderPayload(draft),
+          items: historyItems,
+          saveProfile,
+        }),
       });
       const data = (await res.json()) as {
         result: KaprukaOrderResult | null;
@@ -562,15 +783,75 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         setOrderResult(data.result);
         orderedRef.current = true;
         pendingReceipt.current = buildReceiptContext(data.result);
-      } else {
-        setOrderError(data.error ?? { code: null, message: "Couldn't create the order." });
+        return { result: data.result, error: null };
       }
+      const error = data.error ?? { code: null, message: "Couldn't create the order." };
+      setOrderError(error);
+      return { result: null, error };
     } catch {
-      setOrderError({ code: null, message: "Couldn't reach the order service. Please try again." });
+      const error = {
+        code: null,
+        message: "Couldn't reach the order service. Please try again.",
+      };
+      setOrderError(error);
+      return { result: null, error };
     } finally {
       setOrderSubmitting(false);
     }
-  }, [draftOrder, cart, session]);
+  }, [draftOrder, cart, session, displayName]);
+
+  // Agent-led checkout: the in-chat "Place Order" button (final-stage calendar
+  // card) fires this. Place the order and drop the pay link into the chat (the
+  // panel's success view is also synced via the shared orderResult). On failure,
+  // surface a short chat note — the user can still finish from the panel.
+  const placeOrderFromChat = useCallback(async () => {
+    if (orderedRef.current) return; // already placed — ignore a repeat click
+    const { result, error } = await submitOrder();
+    const failNote = error
+      ? `I couldn't place the order: ${orderErrorInfo(error).message} You can also review and complete it from the checkout panel.`
+      : "I couldn't place the order just now. You can review and complete it from the checkout panel.";
+    // Build the rich pay-link card payload (summary + totals) from the result +
+    // the live cart + the draft — so the in-chat card shows a full order summary.
+    const payLinkOrder = result
+      ? {
+          url: result.checkout_url,
+          orderRef: result.order_ref,
+          currency: result.summary.currency,
+          itemsTotal: result.summary.items_total,
+          deliveryFee: result.summary.delivery_fee,
+          addonsTotal: result.summary.addons_total,
+          grandTotal: result.summary.grand_total,
+          items: cart.map((l) => ({
+            name: l.variantName ? `${l.name} (${l.variantName})` : l.name,
+            qty: l.qty,
+            lineTotal: l.unitPrice.amount * l.qty,
+          })),
+          recipientName: draftOrder.recipient.name.trim() || undefined,
+          deliveryCity: draftOrder.delivery.city.trim() || undefined,
+          deliveryDate: draftOrder.delivery.date.trim() || undefined,
+        }
+      : undefined;
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: result ? "All set! 🎉" : failNote,
+        ...(payLinkOrder ? { payLinkOrder } : {}),
+        toolUses: [],
+        toolResults: [],
+        activities: [],
+      },
+    ]);
+  }, [submitOrder, cart, draftOrder]);
+
+  // "Edit order" on the in-chat pay-link card — reopen the editable panel (clear
+  // the placed state so they can adjust and re-create the link in test mode).
+  const handleEditPayLink = useCallback(() => {
+    orderedRef.current = false;
+    setOrderResult(null);
+    setCheckoutOpen(true);
+  }, []);
 
   const closeDetail = useCallback(() => {
     detailRequest.current++; // invalidate any in-flight fetch
@@ -596,11 +877,13 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     detailCache.current.clear();
     // Reset checkout (the bag itself persists — it's not part of the chat).
     setCheckoutOpen(false);
+    setCheckoutStarted(false);
     setDraftOrder(emptyDraft());
     setOrderResult(null);
     setOrderError(null);
     setDeliveryFee(null);
-    setPrefilledFromProfile(false);
+    setDeliveryResolved(null);
+    setPrefillSummary(null);
     orderedRef.current = false;
     pendingReceipt.current = null;
     closeDetail();
@@ -669,6 +952,18 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           onSelectProduct={openDetail}
           onAddToCart={handleAddToCart}
           selectedProductId={selectedId}
+          checkoutProfile={checkoutProfile}
+          onChooseRecipient={handleChooseRecipient}
+          checkout={{
+            draft: draftOrder,
+            productId: cart[0]?.variantId,
+            deliveryAvailable: Boolean(deliveryResolved?.available),
+            submitting: orderSubmitting,
+            placed: orderResult !== null,
+            onDeliveryResolved: handleDeliveryResolved,
+            onPlaceOrder: placeOrderFromChat,
+          }}
+          onEditPayLink={handleEditPayLink}
         />
         <MessageInput onSend={sendMessage} isLoading={isLoading} />
       </main>
@@ -703,7 +998,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         subtotal={cartSubtotal(cart)}
         currency={cart[0]?.unitPrice.currency ?? "LKR"}
         deliveryFee={deliveryFee}
-        prefilledFromProfile={prefilledFromProfile}
+        prefillSummary={prefillSummary}
         submitting={orderSubmitting}
         result={orderResult}
         orderError={orderError}
@@ -711,7 +1006,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         onField={handleOrderField}
         onIcing={handleOrderIcing}
         onDeliveryResolved={handleDeliveryResolved}
-        onSubmit={handleCreateOrder}
+        onSubmit={submitOrder}
         onEditOrder={() => setOrderResult(null)}
       />
 

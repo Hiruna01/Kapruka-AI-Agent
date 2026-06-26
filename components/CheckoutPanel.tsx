@@ -33,8 +33,9 @@ interface CheckoutPanelProps {
   currency: KaprukaCurrency;
   /** Delivery fee once the picker resolves a real one; null otherwise. */
   deliveryFee: number | null;
-  /** True when the draft was seeded from a saved profile (recall-chip hook). */
-  prefilledFromProfile?: boolean;
+  /** What a one-tap prefill filled (e.g. "Prefilled Amma's name, phone, address").
+   *  Null when nothing was prefilled. Drives the "🧠 Prefilled …" chip. */
+  prefillSummary?: string | null;
   submitting: boolean;
   result: KaprukaOrderResult | null;
   orderError: OrderError | null;
@@ -59,7 +60,7 @@ export default function CheckoutPanel({
   subtotal,
   currency,
   deliveryFee,
-  prefilledFromProfile,
+  prefillSummary,
   submitting,
   result,
   orderError,
@@ -152,9 +153,9 @@ export default function CheckoutPanel({
             ) : (
               <>
                 <div className="scroll-soft flex-1 space-y-6 overflow-y-auto px-5 py-5">
-                  {prefilledFromProfile && (
+                  {prefillSummary && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-kapruka-purple-soft px-3 py-1 text-caption font-medium text-kapruka-purple">
-                      🧠 Prefilled from your saved details
+                      🧠 {prefillSummary}
                     </span>
                   )}
 

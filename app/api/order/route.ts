@@ -3,8 +3,12 @@ import { NextResponse } from "next/server";
 import { parseMessage, parseKaprukaResult } from "@/lib/mcp-parse";
 import { createOrderDirect } from "@/lib/kapruka-mcp";
 import { parseOrderResult } from "@/lib/order";
-import { validateOrderItems } from "@/lib/memory-extract";
-import { recordOrder, resolveUserId } from "@/lib/supabase/memory-server";
+import { validateOrderItems, validateCheckoutProfile } from "@/lib/memory-extract";
+import {
+  recordOrder,
+  resolveUserId,
+  saveCheckoutProfile,
+} from "@/lib/supabase/memory-server";
 import type { KaprukaOrderResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -36,7 +40,7 @@ const MCP_TOOLS: Anthropic.Beta.Messages.BetaMCPToolset[] = [
   { type: "mcp_toolset", mcp_server_name: "kapruka" },
 ];
 
-type OrderRequest = { payload?: unknown; items?: unknown };
+type OrderRequest = { payload?: unknown; items?: unknown; saveProfile?: unknown };
 
 type OrderOutcome = ReturnType<typeof parseOrderResult>;
 
@@ -59,6 +63,7 @@ async function recordIfPlaced(
   request: Request,
   payload: Record<string, unknown>,
   items: unknown,
+  saveProfile: unknown,
   outcome: OrderOutcome,
 ): Promise<Response> {
   const result = outcome.result as KaprukaOrderResult | null;
@@ -78,8 +83,16 @@ async function recordIfPlaced(
           city: typeof delivery?.city === "string" ? delivery.city : null,
         },
       });
+
+      // Magic Checkout: persist the delivery details so the next order for this
+      // person (or self) is one-tap. Signed-in only; this is the deliberate
+      // exception where phone/address ARE stored — at an explicit checkout.
+      if (userId) {
+        const save = validateCheckoutProfile(saveProfile);
+        if (save) await saveCheckoutProfile(userId, save);
+      }
     } catch (err) {
-      console.error("[/api/order] order_history write failed:", err);
+      console.error("[/api/order] memory write failed:", err);
     }
   }
   return NextResponse.json(outcome);
@@ -113,6 +126,7 @@ export async function POST(request: Request) {
       request,
       payload as Record<string, unknown>,
       body.items,
+      body.saveProfile,
       parseOrderResult(raw),
     );
   } catch (err) {
@@ -168,6 +182,7 @@ export async function POST(request: Request) {
       request,
       payload as Record<string, unknown>,
       body.items,
+      body.saveProfile,
       parseOrderResult(parseKaprukaResult(block)),
     );
   } catch (err) {

@@ -50,7 +50,7 @@ export function toolActivityLabel(name: string, input: unknown): string {
     case "kapruka_create_order":
       return "Creating your pay link…";
     case "kapruka_track_order": {
-      const ref = str(p.order_ref) || str(p.order_id);
+      const ref = str(p.order_number) || str(p.order_ref) || str(p.order_id);
       return ref ? `Tracking order ${ref}…` : "Tracking your order…";
     }
     default:
