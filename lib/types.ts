@@ -25,6 +25,15 @@ export interface ToolResult {
  */
 export type ActivityStatus = "active" | "done" | "error";
 
+/**
+ * Id of the server's instant "working" keep-alive activity — emitted the moment
+ * the response stream opens (before the model's first token) so the channel is
+ * confirmed live and flushed past any buffering proxy. It is a NETWORK signal,
+ * not a visible step: the client shows its own ThinkingDots during the wait and
+ * deliberately drops this id from the activity trail (no lingering checkmark).
+ */
+export const WORKING_ACTIVITY_ID = "working";
+
 export interface Activity {
   /** Stable id — the tool-use id for tool activities; any unique key otherwise. */
   id: string;
@@ -69,6 +78,10 @@ export interface ChatMessage {
   introLength?: number;
   /** True while the turn is still streaming in (drives thinking / activity / prose states). */
   streaming?: boolean;
+  /** Suppress this turn's product carousel / detail cards — set when the agent
+   *  judged the search results irrelevant (parsed from [[hide_products]]), so the
+   *  UI never shows mismatched cards next to a "we don't have it" reply. */
+  hideProducts?: boolean;
 }
 
 /**

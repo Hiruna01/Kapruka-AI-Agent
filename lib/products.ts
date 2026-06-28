@@ -12,6 +12,38 @@ export const SEARCH_TOOL = "kapruka_search_products";
 /** The MCP tool whose result is rendered as a single product detail card. */
 export const DETAIL_TOOL = "kapruka_get_product";
 
+/**
+ * Agent → client: suppress THIS turn's product cards. The Kapruka MCP search is
+ * keyword-loose and can return items unrelated to what the customer asked for (a
+ * "cooking oil" search surfacing a flower lamp, a "vegetable oil" search pulling
+ * up fresh veggie packs). When NONE of the results genuinely match — or the
+ * store simply doesn't carry the item — the agent appends `[[hide_products]]`,
+ * and the client skips rendering the carousel / detail card so the cards never
+ * contradict a "we don't have it" reply. Tracking timelines are unaffected.
+ */
+const HIDE_PRODUCTS_DIRECTIVE = /\[\[\s*hide_products\s*\]\]/gi;
+
+/** True if the text carries a (possibly still-streaming) `[[hide_products]]` marker. */
+export function hasHideProductsMarker(text: string): boolean {
+  HIDE_PRODUCTS_DIRECTIVE.lastIndex = 0;
+  return HIDE_PRODUCTS_DIRECTIVE.test(text);
+}
+
+/** Strip the `[[hide_products]]` marker, reporting whether it was present. */
+export function parseHideProductsDirective(text: string): {
+  hide: boolean;
+  cleanedText: string;
+} {
+  HIDE_PRODUCTS_DIRECTIVE.lastIndex = 0;
+  const hide = HIDE_PRODUCTS_DIRECTIVE.test(text);
+  const cleanedText = text
+    .replace(HIDE_PRODUCTS_DIRECTIVE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { hide, cleanedText };
+}
+
 /** Minimal runtime guard — trusts the confirmed shape, drops anything missing the essentials. */
 function isProduct(value: unknown): value is KaprukaProduct {
   if (!value || typeof value !== "object") return false;

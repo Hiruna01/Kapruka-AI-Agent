@@ -27,7 +27,7 @@ function humanizeToolName(name: string): string {
   return stripped.charAt(0).toUpperCase() + stripped.slice(1);
 }
 
-export function toolActivityLabel(name: string, input: unknown): string {
+export function toolActivityLabel(name: string, input?: unknown): string {
   const p = paramsOf(input);
 
   switch (name) {

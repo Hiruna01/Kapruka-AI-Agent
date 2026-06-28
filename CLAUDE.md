@@ -24,9 +24,11 @@ capable. Deploy a live public URL; submit before **30 June 2026**. Prize: Apple 
   `mcp-client-2025-11-20`). Anthropic web search = planned, **not yet wired**.
 - **Server:** Next.js API routes (`/api/chat`, `/api/product`, `/api/delivery`, `/api/order`, `/api/cities`)
   — hold the API key, never in browser.
-- **Memory/DB/Auth:** Supabase (Postgres + auth). Memory is **fully live** (optional email/password sign-in, demo
-  account, RLS'd `customer_profile`/`recipients`/`order_history`): read into `<memory>`, Haiku write-back, on-screen
-  recall chips, and Magic Checkout prefill all wired. See Current state.
+- **Memory/DB/Auth:** Supabase (Postgres + auth). **Real email/password registration** (full name + SL mobile at
+  sign-up; the demo-login button is REMOVED) + **chat persistence** (restore the active chat on refresh + a sidebar
+  history list). Memory is **fully live** (RLS'd `customer_profile`/`recipients`/`order_history` +
+  `chat_sessions`/`chat_messages`): read into `<memory>`, Haiku write-back, recall chips, Magic Checkout prefill.
+  See Current state.
 - **Hosting:** Vercel (not yet deployed).
 
 ## Architecture
@@ -109,7 +111,8 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   order-history recall intent, else "Treat yourself"). `MessageInput` has a rotating multilingual placeholder.
 - **3-pane app shell** (`ChatContainer` = shell + state owner): a **light/white** `Sidebar` (left), center chat
   (`ChatHeader` + `MessageList` + `MessageInput`), right `ProductDetailPanel`. **The sidebar is honest** (no
-  decorative nav/recents/badges/fake profile): `New conversation` is a brand-**purple** button (gold reserved for
+  decorative badges/fake profile; the "Recent chats" list is REAL persisted history — see Chat persistence):
+  `New conversation` is a brand-**purple** button (gold reserved for
   the checkout CTA ONLY); nav items fire REAL concierge actions via an `onPrompt` seam (Discover = home/new chat,
   "Gift ideas" + "Track an order" send prompts); the footer is **auth-aware** (`useAuth` + `AuthDialog` — signed-in
   shows the real name + sign-out, anonymous shows "Sign in · Save your chats"). Collapse toggle slides the rail
@@ -142,6 +145,14 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   swatches; UK/EU/numeric sizes detected), cleaned description (`lib/clean-description.ts`), sans title/price,
   indigo CTA. `object-contain` on a neutral tile fixes mixed aspect ratios. Distinct from the right-hand
   `ProductDetailPanel` (deep dive); both feed the cart.
+- **Delivery tracking card** (`DeliveryTrackingCard`, `lib/tracking.ts`): a `kapruka_track_order` result →
+  an in-chat timeline card (status chip, delivery-date banner, real `progress[]` steps as done/current + canonical
+  muted FUTURE stages, items, recipient, capability flags). `trackingFromResult` normalizes the raw payload
+  (`amount` string-OR-`{value,currency}`, HTML-junk phone like `…<BR`, ALL-CAPS names) and returns `null` for a
+  non-JSON/errored/markdown result → graceful text fallback. `MessageList` renders it as a block (like the carousel/
+  detail). System prompt: call track_order with `response_format:'json'` and reply ONE short line; the card carries
+  detail. In-progress = purple, delivered = emerald, cancelled = rose (gold stays the checkout CTA). `lib/activity.ts`
+  track label reads `order_number` (the real arg).
 - **Cart is LIVE** (`lib/cart.ts`, `CartDrawer`, animated header badge): the client-side `cart` in
   `ChatContainer` is the source of truth; reaches the MCP only at checkout. UI add/qty/remove + a `<cart>`
   context block each turn. Adds are **user-initiated only**; the agent never adds on its own.
@@ -171,14 +182,34 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **Supabase auth + memory schema (LIVE, optional):** two clients — browser anon (`lib/supabase/client.ts`,
   returns `null` when unconfigured so anonymous chat is untouched) and a `server-only` service-role client
   (`lib/supabase/server.ts`, never in a client bundle). `AuthProvider` (in `app/layout.tsx`) exposes
-  `useAuth()`; header `AccountMenu` = sign-in pill / avatar menu; `AuthDialog` = email+password +
-  **"Sign in as demo customer"** one-click; `SignInNudge` = a once-only, localStorage-dismissed prompt for
-  anonymous users. Schema in `supabase/migrations/0001_init_memory.sql` — `customer_profile` / `recipients` /
+  `useAuth()`; header `AccountMenu` = sign-in pill / avatar menu; `AuthDialog` = **real email+password**, and
+  sign-up ALSO collects **full name + SL mobile** (validated via `isValidPhone`) → written to
+  `customer_profile.full_name`/`default_phone` by the just-authenticated **browser** client under RLS (best-effort,
+  `signUp(email,pw,{fullName,phone})`). The **"Sign in as demo customer" button + `signInAsDemo` are REMOVED** (real
+  auth only; `scripts/seed-demo.ts` kept as a dev-only seeder). **Auth model:** client localStorage session + a
+  bearer token verified server-side (`resolveUserId`) — NOT `@supabase/ssr` cookies. **Email confirmation must be OFF**
+  in Supabase Auth settings (sign-up assumes an immediate session). `SignInNudge` = a once-only, localStorage-dismissed
+  prompt for anonymous users. Schema in `supabase/migrations/0001_init_memory.sql` — `customer_profile` / `recipients` /
   `order_history`, **RLS on every table** (`auth.uid() = user_id`). Seed the demo account (Kandy + Munchee,
   recipient "Amma" eggless/nut-allergy, one past order) via `npm run seed:demo` (`scripts/seed-demo.ts`,
   service-role). Types + demo creds in `lib/supabase/memory.ts`. Supabase keys live in **`.env`** (auto-loaded
   by Next, NOT `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (short new
   `sb_publishable_…` format), `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_…`, not a long JWT).
+- **Chat persistence (LIVE, signed-in only):** `chat_sessions` + `chat_messages` (migration `0004_chat_history.sql`,
+  RLS `auth.uid()=user_id`; `chat_messages.id` = the client `ChatMessage.id` so a full-conversation sync **UPSERTs**
+  idempotently — no seq/dedupe). `lib/chats.ts` = pure (de)serialize (`meta` jsonb carries
+  `toolResults`/`recalls`/`introLength`/`payLinkOrder` so carousels/tracking/pay-link cards re-render; live-only
+  flags like `showDeliveryCalendar`/`activities`/`streaming` are dropped). `lib/supabase/chats-server.ts` =
+  `server-only` DB ops (`syncConversation`/`loadConversation`/`listConversations`, all ownership-verified by `user_id`).
+  Routes: `app/api/chats` (POST sync + GET list) and `app/api/chats/[id]` (GET restore), identity via `resolveUserId`
+  (bearer token) — anonymous = no-op (chats never persisted; history requires login). `ChatContainer` syncs the FULL
+  conversation after each settled turn (gated by a change-signature; serialized via a promise chain so the session row
+  is created exactly once), restores the active chat on sign-in/refresh (per-user `kapruka-active-chat:<userId>`
+  localStorage key) behind a "Restoring your conversation…" overlay, and clears the transcript on sign-out.
+  **Sidebar history list** ("Recent chats", signed-in only): `Sidebar` takes `sessions`/`activeChatId`/`onOpenChat`
+  from `ChatContainer`; clicking loads that session into view (resets checkout/detail, keeps the cart). `New
+  conversation` drops the active pointer so the next turn starts a fresh session. **Needs migration `0004` applied +
+  email confirmation OFF** to populate (else `GET /api/chats` → empty list, no crash).
 - **Memory → agent context (LIVE):** `/api/chat` loads memory server-side and appends a compact `<memory>`
   block to the **latest user turn** (into the messages array, NOT the cached system block — cache prefix stays
   byte-stable), mirroring `<cart>`/`<shown_products>`. Signed in → `loadMemoryForUser` (service client, RLS
@@ -323,6 +354,16 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   it as `Authorization: Bearer` + an `x-kapruka-session` header to `/api/chat` and `/api/order`.
 - **Reseed after write-back tests:** Haiku memory write-back + order capture MUTATE the demo account — run
   `npm run seed:demo` afterward to restore pristine (Kandy/Munchee, Amma eggless/nut-allergy, one order).
+- **Migrations are applied MANUALLY** via the Supabase dashboard SQL editor — no CLI link / connection string in
+  the repo, and the service-role REST key can't run DDL. New tables (e.g. `0004_chat_history.sql`) won't exist until
+  you paste + run them; signed-in chat/profile features silently degrade to empty until then.
+- **Cold-load auth is briefly `loading`:** `client.auth.getSession()` can take a beat on first paint, so the
+  `AccountMenu`/Sidebar **Sign-in button stays `disabled`** (and the dialog won't open) until it resolves — a
+  `preview_click`/eval click fired before that (or before React hydrates) silently no-ops. Wait for `disabled=false`
+  before driving the auth UI in preview. DOM presence reads (incl. `disabled`) ARE reliable.
+- **Probe a pure `lib/*` parser fast:** drop a throwaway `scripts/_probe-*.ts` importing it via the `@/` alias and
+  run `npx tsx scripts/_probe-*.ts` (tsx DOES resolve the tsconfig `@/*` path) against sample + edge payloads, then
+  delete it — how `lib/tracking.ts` was verified without UI/credits.
 - **Windows port 3000:** free it before `preview_start` (it refuses a non-preview server) or `next build`:
   `for pid in $(netstat -ano | grep ":3000 " | grep LISTEN | awk '{print $5}' | sort -u); do taskkill //F //PID $pid; done`
   (note `//F //PID` double-slash in Git Bash).
@@ -346,8 +387,8 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   prompt enforces this (brief intro only, don't re-list products in text).
 - **Never fabricate commerce facts** — render only what the MCP returns (rating, stock, variants); no
   invented tags, ratings, or delivery promises. Never render the SEO `summary`.
-- **No fake chrome** — every control does something real; no decorative nav/badges/recents/fake "online" status
-  pips, no hardcoded identity (the profile reflects real `useAuth` state). Avoid OS emoji in UI (custom stroked
+- **No fake chrome** — every control does something real; no decorative nav/badges/fake "online" status
+  pips, no hardcoded identity (the profile reflects real `useAuth` state; "Recent chats" is real persisted history). Avoid OS emoji in UI (custom stroked
   icons instead). **Gold is the transactional checkout CTA ONLY** — keep other actions purple/neutral.
 - **Memory must be visible** — in-session ledger + live cart/badge, cross-session Supabase persistence, and
   on-screen recall chips are ALL live; Magic Checkout is where memory visibly pays off (one-tap prefill).

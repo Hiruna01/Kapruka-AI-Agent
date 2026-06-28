@@ -18,7 +18,17 @@ import {
 } from "@/lib/memory";
 import { detectMode } from "@/lib/mode";
 import {
+  activeChatKey,
+  chatTitleFrom,
+  deserializeMessage,
+  persistableMessages,
+  serializeMessage,
+  type ChatSessionSummary,
+  type StoredChatMessage,
+} from "@/lib/chats";
+import {
   buildProductLedger,
+  parseHideProductsDirective,
   productsFromResult,
   productDetailFromResult,
 } from "@/lib/products";
@@ -138,6 +148,36 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   // flag that the order is placed (so we stop injecting the draft status).
   const pendingReceipt = useRef<string | null>(null);
   const orderedRef = useRef(false);
+
+  // ── Chat persistence (signed-in only) ──────────────────────────────────────
+  // The conversation is synced to Supabase after each settled turn and restored
+  // on a browser refresh. Anonymous chats are never persisted. The active
+  // session id lives per-user in localStorage so a refresh re-opens the same chat.
+  const activeChatRef = useRef<string | null>(null);
+  // Mirror of activeChatRef for the UI (sidebar highlight); ref drives logic.
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  // The signed-in user's recent conversations, shown in the sidebar history list.
+  const [chatSessions, setChatSessions] = useState<ChatSessionSummary[]>([]);
+  const restoringRef = useRef(false);
+  const [restoring, setRestoring] = useState(false);
+  // Signature of the last-synced state, so the sync effect skips no-op writes.
+  const lastSyncSigRef = useRef<string>("");
+  // Tracks the previous signed-in user across auth changes (sign in/out/switch).
+  const lastUserIdRef = useRef<string | null | undefined>(undefined);
+  // Serializes persistence writes so a session is only ever created once.
+  const persistChainRef = useRef<Promise<void>>(Promise.resolve());
+  // Latest messages, read inside the restore effect without it depending on them.
+  const messagesRef = useRef<ChatMessage[]>([]);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  /** Signature of a settled conversation — cheap change-detector for syncing. */
+  const conversationSignature = (settled: ChatMessage[]): string => {
+    if (settled.length === 0) return "";
+    const last = settled[settled.length - 1];
+    return `${settled.length}:${last.id}:${last.content.length}`;
+  };
 
   // Right-hand detail panel state.
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -302,6 +342,10 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         // Strip any stray [[place_order]] (the agent now finalises via the
         // in-chat calendar's "Place Order" button, not this directive).
         const placeParse = parsePlaceOrderDirective(forParse.cleanedText);
+        // [[hide_products]] — the agent judged this turn's search results
+        // irrelevant (or the store doesn't carry the item), so the carousel /
+        // detail cards are suppressed and only its honest reply remains.
+        const hideParse = parseHideProductsDirective(placeParse.cleanedText);
 
         // Any agent checkout directive means checkout is underway — turn on the
         // cart-sync (so the draft carries the bag) even when the user got here by
@@ -379,14 +423,15 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
 
         // Replace raw with the fully cleaned text, drop the live activity
         // surface, and commit memory-recall chips, the "Who's this for?" chooser
-        // flag, and the final-stage delivery-calendar flag.
-        raw = placeParse.cleanedText;
+        // flag, the final-stage delivery-calendar flag, and the hide-products flag.
+        raw = hideParse.cleanedText;
         patch({
           activities: [],
           streaming: false,
           recalls: recallParse.recalls,
           showRecipientChooser: chooserParse.showChooser,
           showDeliveryCalendar: calendarParse.showCalendar,
+          hideProducts: hideParse.hide,
         });
       };
 
@@ -444,19 +489,31 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
                 raw += event.text;
                 patch();
                 break;
-              case "tool_use":
+              case "tool_use": {
                 toolUses.push(event.toolUse);
-                // Resolve the previous step as the next one begins.
-                for (const a of activities) {
-                  if (a.status === "active") a.status = "done";
+                // An early generic activity may already exist for this tool (the
+                // server emits one at content_block_start, before the args finish
+                // streaming, so the "tool using" state shows as early as possible).
+                // Refine its label in place; otherwise resolve priors and add it.
+                const existingUse = activities.find(
+                  (a) => a.id === event.toolUse.id,
+                );
+                if (existingUse) {
+                  existingUse.label = event.label;
+                  existingUse.status = "active";
+                } else {
+                  for (const a of activities) {
+                    if (a.status === "active") a.status = "done";
+                  }
+                  activities.push({
+                    id: event.toolUse.id,
+                    label: event.label,
+                    status: "active",
+                  });
                 }
-                activities.push({
-                  id: event.toolUse.id,
-                  label: event.label,
-                  status: "active",
-                });
                 patch();
                 break;
+              }
               case "tool_result": {
                 toolResults.push(event.result);
                 const a = activities.find(
@@ -477,8 +534,10 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
                 break;
               }
               case "activity": {
-                // A non-tool thinking step (the gated reflection check). Upsert by
-                // id; when it goes active, settle any prior active step first.
+                // A non-tool thinking step — the instant "working" keep-alive
+                // (shown as "Getting things ready…" until real content begins) or
+                // the gated reflection check. Upsert by id; when it goes active,
+                // settle any prior active step first.
                 const existing = activities.find((x) => x.id === event.id);
                 if (existing) {
                   existing.label = event.label;
@@ -870,9 +929,214 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     return () => desktop.removeEventListener("change", syncSidebar);
   }, []);
 
+  // Set the active conversation id — UI mirror (sidebar highlight) + logic ref.
+  const setActiveChat = useCallback((id: string | null) => {
+    activeChatRef.current = id;
+    setActiveChatId(id);
+  }, []);
+
+  // Fetch the signed-in user's recent conversations for the sidebar history list.
+  const refreshChatList = useCallback(async () => {
+    const token = session?.access_token;
+    if (!token) {
+      setChatSessions([]);
+      return;
+    }
+    try {
+      const res = await fetch("/api/chats", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { sessions: ChatSessionSummary[] };
+      setChatSessions(data.sessions ?? []);
+    } catch {
+      /* the list is enrichment — ignore */
+    }
+  }, [session]);
+
+  // Open a past conversation from the sidebar: load its messages into view and
+  // make it the active chat. Resets transient checkout/detail state for the
+  // switch (the cart persists — it's the bag, not the chat).
+  const openChat = useCallback(
+    async (sessionId: string) => {
+      if (isLoading) return; // don't switch mid-stream
+      const token = session?.access_token;
+      const userId = session?.user?.id;
+      if (!token || !userId) return;
+      const mobile = !window.matchMedia("(min-width: 1024px)").matches;
+      // Already open → on mobile just close the drawer.
+      if (sessionId === activeChatRef.current && messagesRef.current.length > 0) {
+        if (mobile) setSidebarOpen(false);
+        return;
+      }
+
+      setCheckoutOpen(false);
+      setCheckoutStarted(false);
+      setDraftOrder(emptyDraft());
+      setOrderResult(null);
+      setOrderError(null);
+      setDeliveryFee(null);
+      setDeliveryResolved(null);
+      setPrefillSummary(null);
+      orderedRef.current = false;
+      pendingReceipt.current = null;
+      viewedProducts.current = [];
+      closeDetail();
+
+      setActiveChat(sessionId);
+      try {
+        window.localStorage.setItem(activeChatKey(userId), sessionId);
+      } catch {
+        /* ignore */
+      }
+
+      restoringRef.current = true;
+      setRestoring(true);
+      try {
+        const res = await fetch(`/api/chats/${sessionId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = res.ok
+          ? ((await res.json()) as { messages: StoredChatMessage[] })
+          : null;
+        const restored = (data?.messages ?? []).map(deserializeMessage);
+        setMessages(restored);
+        lastSyncSigRef.current = conversationSignature(restored);
+      } catch {
+        /* leave the current view on failure */
+      } finally {
+        restoringRef.current = false;
+        setRestoring(false);
+      }
+
+      if (mobile) setSidebarOpen(false);
+    },
+    [isLoading, session, closeDetail, setActiveChat],
+  );
+
+  // Restore (or clear) the conversation when the signed-in user changes — on a
+  // fresh page load this fires once the session resolves, re-opening the active
+  // chat after a refresh. Signing out clears the visible transcript.
+  useEffect(() => {
+    const userId = session?.user?.id ?? null;
+    if (lastUserIdRef.current === userId) return;
+    const prev = lastUserIdRef.current;
+    lastUserIdRef.current = userId;
+
+    // Signed out → drop the transcript so one user's chat never lingers for the
+    // next person (their saved chat stays in the DB, re-opened on next sign-in).
+    if (!userId) {
+      if (prev) {
+        setActiveChat(null);
+        setChatSessions([]);
+        lastSyncSigRef.current = "";
+        setMessages([]);
+        closeDetail();
+      }
+      return;
+    }
+
+    // Signed in (fresh load or switched account) → load the history list and
+    // restore their active chat.
+    void refreshChatList();
+    let storedId: string | null = null;
+    try {
+      storedId = window.localStorage.getItem(activeChatKey(userId));
+    } catch {
+      storedId = null;
+    }
+    setActiveChat(storedId);
+    lastSyncSigRef.current = "";
+    if (!storedId) return;
+    // Don't clobber a conversation already in progress (e.g. signed in mid-chat).
+    if (messagesRef.current.length > 0) return;
+
+    const token = session?.access_token;
+    if (!token) return;
+    restoringRef.current = true;
+    setRestoring(true);
+    fetch(`/api/chats/${storedId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ messages: StoredChatMessage[] }>) : null))
+      .then((data) => {
+        if (!data || lastUserIdRef.current !== userId) return;
+        if (data.messages?.length) {
+          const restored = data.messages.map(deserializeMessage);
+          setMessages(restored);
+          // Pre-set the sync signature so the restored chat isn't immediately
+          // re-uploaded unchanged.
+          lastSyncSigRef.current = conversationSignature(restored);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        restoringRef.current = false;
+        setRestoring(false);
+      });
+  }, [session, closeDetail, setActiveChat, refreshChatList]);
+
+  // Persist the conversation after each settled turn (signed-in only). Sends the
+  // FULL conversation; the server upserts by message id, so it's idempotent and
+  // needs no seq/dedupe bookkeeping. Serialized via a promise chain so the
+  // session row is created exactly once.
+  useEffect(() => {
+    if (isLoading || restoringRef.current) return;
+    const token = session?.access_token;
+    const userId = session?.user?.id;
+    if (!token || !userId) return;
+
+    const settled = persistableMessages(messages);
+    if (settled.length === 0) return;
+    const sig = conversationSignature(settled);
+    if (sig === lastSyncSigRef.current) return;
+    lastSyncSigRef.current = sig;
+
+    const payload = {
+      sessionId: activeChatRef.current,
+      title: chatTitleFrom(settled),
+      messages: settled.map(serializeMessage),
+    };
+    persistChainRef.current = persistChainRef.current
+      .then(async () => {
+        const res = await fetch("/api/chats", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { sessionId: string | null };
+        if (data.sessionId) {
+          setActiveChat(data.sessionId);
+          try {
+            window.localStorage.setItem(activeChatKey(userId), data.sessionId);
+          } catch {
+            /* private mode — fine, restore just won't work next load */
+          }
+          // A new session (or a title bump) should appear/reorder in the sidebar.
+          void refreshChatList();
+        }
+      })
+      .catch((e) => console.error("[chat persist] sync failed:", e));
+  }, [isLoading, messages, session, setActiveChat, refreshChatList]);
+
   const newConversation = useCallback(() => {
     setMessages([]);
     setError(null);
+    // Drop the active-chat pointer so the next turn starts a fresh session.
+    const userId = session?.user?.id;
+    if (userId) {
+      try {
+        window.localStorage.removeItem(activeChatKey(userId));
+      } catch {
+        /* ignore */
+      }
+    }
+    setActiveChat(null);
+    lastSyncSigRef.current = "";
     viewedProducts.current = [];
     detailCache.current.clear();
     // Reset checkout (the bag itself persists — it's not part of the chat).
@@ -887,7 +1151,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     orderedRef.current = false;
     pendingReceipt.current = null;
     closeDetail();
-  }, [closeDetail]);
+  }, [closeDetail, session, setActiveChat]);
 
   const handleNewConversation = useCallback(() => {
     newConversation();
@@ -932,6 +1196,9 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
             onNewConversation={handleNewConversation}
             onCollapse={() => setSidebarOpen(false)}
             onPrompt={handleSidebarPrompt}
+            sessions={chatSessions}
+            activeChatId={activeChatId}
+            onOpenChat={openChat}
           />
         )}
       </AnimatePresence>
@@ -944,9 +1211,17 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           onOpenSidebar={() => setSidebarOpen(true)}
           mode={detectMode(messages)}
         />
+        {restoring && (
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-kapruka-bg/55 backdrop-blur-[2px]">
+            <div className="flex items-center gap-2.5 rounded-full border border-kapruka-line bg-kapruka-card px-4 py-2 shadow-soft">
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-kapruka-line border-t-kapruka-purple" />
+              <span className="text-caption text-muted-text">Restoring your conversation…</span>
+            </div>
+          </div>
+        )}
         <MessageList
           messages={messages}
-          isLoading={isLoading}
+          isLoading={isLoading || restoring}
           error={error}
           onSuggestion={sendMessage}
           onSelectProduct={openDetail}

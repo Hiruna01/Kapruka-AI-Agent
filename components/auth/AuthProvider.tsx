@@ -13,7 +13,6 @@ import {
   getSupabaseBrowserClient,
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
-import { DEMO_EMAIL, DEMO_PASSWORD } from "@/lib/supabase/memory";
 
 /**
  * Auth state for the concierge. Auth is OPTIONAL — anonymous browsing always
@@ -31,8 +30,12 @@ interface AuthState {
   /** A friendly display name (full name, else the email's local part). */
   displayName: string | null;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (email: string, password: string) => Promise<{ error: string | null }>;
-  signInAsDemo: () => Promise<{ error: string | null }>;
+  /** Register with the shopper's name + mobile (saved to their profile). */
+  signUp: (
+    email: string,
+    password: string,
+    profile?: { fullName?: string; phone?: string },
+  ) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -91,17 +94,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string) => {
+    async (
+      email: string,
+      password: string,
+      profile?: { fullName?: string; phone?: string },
+    ) => {
       if (!client) return { error: "Sign-up isn't available right now." };
-      const { error } = await client.auth.signUp({ email, password });
-      return { error: error ? friendlyError(error.message) : null };
+      const fullName = profile?.fullName?.trim() || undefined;
+      const phone = profile?.phone?.trim() || undefined;
+      const { data, error } = await client.auth.signUp({
+        email,
+        password,
+        // Store the name in auth metadata so displayName resolves immediately.
+        ...(fullName ? { options: { data: { full_name: fullName } } } : {}),
+      });
+      if (error) return { error: friendlyError(error.message) };
+
+      // Persist name + mobile to the customer_profile. Email confirmation is off,
+      // so signUp returns a live session — the browser client is now authenticated
+      // and RLS lets the new user write their OWN row. Best-effort: a failed write
+      // never blocks registration (the agent just won't know the phone yet).
+      const userId = data.user?.id;
+      if (userId && (fullName || phone)) {
+        try {
+          await client.from("customer_profile").upsert(
+            {
+              user_id: userId,
+              ...(fullName ? { full_name: fullName } : {}),
+              ...(phone ? { default_phone: phone } : {}),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id" },
+          );
+        } catch {
+          /* profile enrichment only — ignore */
+        }
+      }
+      return { error: null };
     },
     [client],
-  );
-
-  const signInAsDemo = useCallback(
-    () => signIn(DEMO_EMAIL, DEMO_PASSWORD),
-    [signIn],
   );
 
   const signOut = useCallback(async () => {
@@ -118,10 +149,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       displayName: nameFromUser(session?.user ?? null),
       signIn,
       signUp,
-      signInAsDemo,
       signOut,
     }),
-    [loading, session, signIn, signUp, signInAsDemo, signOut],
+    [loading, session, signIn, signUp, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -13,6 +13,7 @@ import {
   productsFromResult,
   productDetailFromResult,
   detailFromProduct,
+  hasHideProductsMarker,
 } from "@/lib/products";
 import { trackingFromResult, type TrackingView } from "@/lib/tracking";
 import type { CartLineInput } from "@/lib/cart";
@@ -207,13 +208,22 @@ function MessageRow({
   const hasText = displayText.trim().length > 0;
   // Thinking: request sent, nothing back yet — no prose, no activity.
   const showThinking = streaming && !hasText && activities.length === 0;
+  // Suppress this turn's product cards when the agent flagged the results as
+  // irrelevant. The flag is set at finalize; during streaming the (raw) content
+  // still carries the [[hide_products]] marker, so detect it live too — the cards
+  // vanish as soon as the marker streams in, never contradicting the reply.
+  const hideProducts =
+    !isUser &&
+    (Boolean(message.hideProducts) || hasHideProductsMarker(message.content));
 
   // Split the assistant's prose around the carousel: the INTRO (streamed before
   // it searched) renders ABOVE the products, the RECOMMENDATION (streamed after
   // the results) BELOW them. `introLength` indexes the raw content; clamp to the
   // (directive-stripped) display text. No split point → all text is the intro.
+  // When products are hidden there's no carousel, so don't split — all text reads
+  // as one block.
   const splitAt =
-    !isUser && typeof message.introLength === "number"
+    !isUser && !hideProducts && typeof message.introLength === "number"
       ? Math.min(message.introLength, displayText.length)
       : null;
   const introText = splitAt !== null ? displayText.slice(0, splitAt) : displayText;
@@ -249,6 +259,12 @@ function MessageRow({
         : { kind: "carousel", products: group },
     );
   }
+
+  // Drop product cards (carousel/detail) when the agent flagged the results as a
+  // mismatch — but keep any tracking timeline, which isn't a product result.
+  const visibleBlocks = hideProducts
+    ? blocks.filter((b) => b.kind === "tracking")
+    : blocks;
 
   return (
     <motion.div
@@ -323,7 +339,7 @@ function MessageRow({
 
       {/* Product blocks — BETWEEN the intro and the recommendation. Full column,
           indented under the avatar; each fades up as it lands. */}
-      {blocks.map((block, i) => (
+      {visibleBlocks.map((block, i) => (
         <motion.div
           key={i}
           initial={{ opacity: 0, y: 10 }}

@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AuthDialog from "@/components/auth/AuthDialog";
+import type { ChatSessionSummary } from "@/lib/chats";
 
 /**
  * Left navigation rail. Everything here is real: "New conversation" clears the
@@ -24,6 +25,12 @@ interface SidebarProps {
   onCollapse: () => void;
   /** Send a real concierge prompt (used by the nav quick-actions). */
   onPrompt: (text: string) => void;
+  /** The signed-in user's recent conversations (empty when anonymous). */
+  sessions: ChatSessionSummary[];
+  /** The conversation currently in view (highlighted in the list). */
+  activeChatId: string | null;
+  /** Open a past conversation by id. */
+  onOpenChat: (id: string) => void;
 }
 
 type NavItem = {
@@ -73,6 +80,9 @@ export default function Sidebar({
   onNewConversation,
   onCollapse,
   onPrompt,
+  sessions,
+  activeChatId,
+  onOpenChat,
 }: SidebarProps) {
   const { enabled, user, displayName, signOut } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
@@ -155,8 +165,52 @@ export default function Sidebar({
           ))}
         </nav>
 
+        {/* Recent chats — the signed-in user's saved conversations. Flex-1 so it
+            fills the rail and scrolls; also the spacer that pins the footer to the
+            bottom when there's no history (e.g. anonymous). */}
+        <div className="mt-5 flex min-h-0 flex-1 flex-col">
+          {enabled && user && (
+            <>
+              <span className="px-3 pb-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+                Recent chats
+              </span>
+              {sessions.length === 0 ? (
+                <p className="px-3 text-[0.78rem] leading-relaxed text-muted-text">
+                  Your conversations will appear here.
+                </p>
+              ) : (
+                <div className="scroll-soft -mr-1 flex flex-col gap-0.5 overflow-y-auto pr-1">
+                  {sessions.map((s) => {
+                    const active = s.id === activeChatId;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => onOpenChat(s.id)}
+                        title={s.title ?? "New conversation"}
+                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-caption transition-colors ${
+                          active
+                            ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
+                            : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+                        }`}
+                      >
+                        <Glyph>
+                          <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                        </Glyph>
+                        <span className="flex-1 truncate text-left">
+                          {s.title || "New conversation"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
         {/* Footer — live auth state. */}
-        <div className="mt-auto border-t border-kapruka-line pt-4">
+        <div className="border-t border-kapruka-line pt-4">
           {enabled && user ? (
             <div className="flex items-center gap-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple text-caption font-semibold text-on-purple">

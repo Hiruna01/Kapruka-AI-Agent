@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { isValidPhone } from "@/lib/order";
 
 type Mode = "signin" | "signup";
 
@@ -13,18 +14,20 @@ interface AuthDialogProps {
 }
 
 /**
- * Email + password sign-in / sign-up modal, plus a one-click
- * "Sign in as demo customer" button — the fastest path for judges to see
- * cross-session memory in action. Portalled to <body> so it floats above the
- * three-pane shell. Auth is optional; closing it returns to anonymous browsing.
+ * Email + password sign-in / sign-up modal. Sign-up additionally collects the
+ * shopper's name + Sri Lankan mobile, saved to their customer_profile so the
+ * concierge can greet them and prefill checkout. Portalled to <body> so it floats
+ * above the three-pane shell. Auth is optional; closing returns to anonymous.
  */
 export default function AuthDialog({ open, onClose }: AuthDialogProps) {
-  const { signIn, signUp, signInAsDemo } = useAuth();
+  const { signIn, signUp } = useAuth();
   const [mode, setMode] = useState<Mode>("signin");
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"form" | "demo" | null>(null);
+  const [busy, setBusy] = useState<"form" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // Reset transient state whenever the dialog opens.
@@ -51,33 +54,37 @@ export default function AuthDialog({ open, onClose }: AuthDialogProps) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy("form");
     setError(null);
     setNotice(null);
-    const fn = mode === "signin" ? signIn : signUp;
-    const { error } = await fn(email.trim(), password);
-    setBusy(null);
-    if (error) {
-      setError(error);
-      return;
-    }
-    if (mode === "signup") {
-      // Email confirmation may be required depending on project settings.
-      setNotice("Account created. You're all set — I'll remember you now.");
-    }
-    onClose();
-  };
 
-  const demo = async () => {
-    if (busy) return;
-    setBusy("demo");
-    setError(null);
-    const { error } = await signInAsDemo();
+    // Sign-up needs a name + a real SL mobile before we hit the network.
+    if (mode === "signup") {
+      if (!fullName.trim()) {
+        setError("Please enter your name.");
+        return;
+      }
+      if (!isValidPhone(phone)) {
+        setError("Please enter a valid Sri Lankan mobile (e.g. 0771234567).");
+        return;
+      }
+    }
+
+    setBusy("form");
+    const { error } =
+      mode === "signin"
+        ? await signIn(email.trim(), password)
+        : await signUp(email.trim(), password, {
+            fullName: fullName.trim(),
+            phone: phone.replace(/[\s-]/g, ""),
+          });
     setBusy(null);
     if (error) {
       setError(error);
       return;
     }
+    // Email confirmation is disabled for this project, so a successful signUp
+    // returns a live session immediately — onAuthStateChange flips the UI to
+    // signed-in. Just close; the welcome state reflects the new account.
     onClose();
   };
 
@@ -117,25 +124,40 @@ export default function AuthDialog({ open, onClose }: AuthDialogProps) {
                 past orders next time.
               </p>
 
-              {/* Demo shortcut — the headline path for judges. */}
-              <button
-                type="button"
-                onClick={demo}
-                disabled={busy !== null}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple px-4 py-2.5 text-caption font-semibold text-on-purple shadow-soft transition-colors hover:bg-kapruka-purple-hover disabled:opacity-60"
-              >
-                {busy === "demo" ? "Signing in…" : "Sign in as demo customer"}
-              </button>
-
-              <div className="my-5 flex items-center gap-3">
-                <span className="h-px flex-1 bg-kapruka-line" />
-                <span className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-ink-faint">
-                  or
-                </span>
-                <span className="h-px flex-1 bg-kapruka-line" />
-              </div>
-
-              <form onSubmit={submit} className="flex flex-col gap-3">
+              <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
+                {mode === "signup" && (
+                  <>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-ink-faint">
+                        Full name
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="Dulith Herath"
+                        className="rounded-xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-2.5 text-caption text-ink outline-none transition-colors focus:border-kapruka-purple/40"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-ink-faint">
+                        Mobile number
+                      </span>
+                      <input
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        inputMode="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="07X XXX XXXX"
+                        className="rounded-xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-2.5 text-caption text-ink outline-none transition-colors focus:border-kapruka-purple/40"
+                      />
+                    </label>
+                  </>
+                )}
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[0.72rem] font-semibold uppercase tracking-[0.12em] text-ink-faint">
                     Email

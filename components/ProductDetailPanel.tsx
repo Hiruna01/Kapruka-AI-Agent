@@ -10,8 +10,75 @@ import type {
 import { formatPrice } from "@/lib/types";
 import type { CartLineInput } from "@/lib/cart";
 import { isHexColor, prettify } from "@/lib/variants";
+import { cleanDescription } from "@/lib/clean-description";
+import type { StructuredDescription } from "@/lib/describe";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * Session cache of LLM-polished descriptions, keyed by product id. The panel
+ * remounts per product (keyed by selectedId in ChatContainer), so a module-level
+ * map — not a ref — is what survives re-opening the same product.
+ */
+const describeCache = new Map<string, StructuredDescription>();
+
+/**
+ * Fetch the Haiku-polished description for a product (summary + feature bullets),
+ * cached by id. Returns `settled` so the caller can tell "still loading" from
+ * "done, nothing came back" (→ fall back to the raw cleaned text). Best-effort:
+ * any failure resolves to null and the raw description stands in.
+ */
+function useEnhancedDescription(
+  id: string | undefined,
+  name: string | undefined,
+  raw: string | undefined,
+): { data: StructuredDescription | null; settled: boolean } {
+  const [data, setData] = useState<StructuredDescription | null>(() =>
+    id ? describeCache.get(id) ?? null : null,
+  );
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    const description = raw?.trim();
+    if (!id || !description) {
+      setData(null);
+      setSettled(true);
+      return;
+    }
+    const cached = describeCache.get(id);
+    if (cached) {
+      setData(cached);
+      setSettled(true);
+      return;
+    }
+    let cancelled = false;
+    setData(null);
+    setSettled(false);
+    fetch("/api/describe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, description }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ description: StructuredDescription | null }>) : null))
+      .then((res) => {
+        if (cancelled) return;
+        const d = res?.description ?? null;
+        if (d) describeCache.set(id, d);
+        setData(d);
+      })
+      .catch(() => {
+        if (!cancelled) setData(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSettled(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, name, raw]);
+
+  return { data, settled };
+}
 
 interface ProductDetailPanelProps {
   /** Lightweight data already in hand from the search result — shown instantly. */
@@ -120,13 +187,23 @@ function DetailBody({
   error: string | null;
   onAddToCart: (line: CartLineInput) => void;
 }) {
-  const [imgError, setImgError] = useState(false);
   const [weightIdx, setWeightIdx] = useState(0);
   const [added, setAdded] = useState(false);
 
-  const gallery = detail?.images?.length ? detail.images : [base.image_url];
-  const image = gallery[0];
-  const showImage = Boolean(image) && !imgError;
+  // Full gallery once detail lands; before that, the single preview image. The
+  // first good image is what the cart line carries.
+  const images = (
+    detail?.images?.length ? detail.images : base.image_url ? [base.image_url] : []
+  ).filter(Boolean);
+  const heroImage = images[0] ?? base.image_url ?? "";
+
+  // Polished description (summary + bullets); falls back to the cleaned raw.
+  const { data: enhanced, settled: descSettled } = useEnhancedDescription(
+    detail?.id,
+    detail?.name,
+    detail?.description,
+  );
+  const rawClean = cleanDescription(detail?.description);
 
   const variants = detail?.variants ?? [];
   // Only a real choice (2+ variants) is worth a selector; a lone "Default"
@@ -160,7 +237,7 @@ function DetailBody({
       name: base.name,
       variantName: cartVariantName(selectedVariant),
       unitPrice: price,
-      imageUrl: image ?? base.image_url ?? "",
+      imageUrl: heroImage,
     });
     setAdded(true);
   };
@@ -168,39 +245,8 @@ function DetailBody({
   return (
     <>
       <div className="scroll-soft flex-1 overflow-y-auto p-4 pb-2">
-        {/* Hero image */}
-        <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kapruka-purple-soft">
-          {showImage ? (
-            // eslint-disable-next-line @next/next/no-img-element -- raw MCP URL, never constructed
-            <img
-              src={image}
-              alt={base.name}
-              onError={() => setImgError(true)}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-kapruka-purple/30">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-12 w-12"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <path d="M21 15l-5-5L5 21" />
-              </svg>
-            </div>
-          )}
-          {base.rating !== null && (
-            <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-kapruka-gold px-3 py-1.5 text-overline normal-case tracking-normal text-on-gold shadow-soft">
-              <StarIcon className="h-3 w-3 text-on-gold" />
-              {base.rating.toFixed(1)} rated
-            </span>
-          )}
-        </div>
+        {/* Image gallery — main image + thumbnail strip when there's more than one. */}
+        <Gallery images={images} alt={base.name} rating={base.rating} />
 
         {/* Name + category */}
         <h2 className="mt-4 font-display text-heading leading-tight text-ink">
@@ -221,17 +267,42 @@ function DetailBody({
           {formatPrice(price)}
         </div>
 
-        {/* Description — the product's own field, not the SEO summary. */}
-        {detail?.description ? (
-          <p className="mt-3.5 line-clamp-[7] text-caption leading-relaxed text-muted-text">
-            {detail.description}
-          </p>
-        ) : awaitingDetail ? (
+        {/* Description — LLM-polished into a summary + feature bullets (only ever
+            re-structures the product's own field, never the SEO summary, never
+            invented facts). Skeleton while it loads; cleaned raw text as fallback. */}
+        {enhanced ? (
+          <div className="mt-3.5 space-y-3.5">
+            {enhanced.summary && (
+              <p className="text-caption leading-relaxed text-ink-soft">
+                {enhanced.summary}
+              </p>
+            )}
+            {enhanced.highlights.length > 0 && (
+              <div className="space-y-2">
+                <span className="text-overline uppercase tracking-wide text-ink-faint">
+                  Highlights
+                </span>
+                <ul className="space-y-2">
+                  {enhanced.highlights.map((h, i) => (
+                    <li key={i} className="flex items-start gap-2.5 text-caption leading-relaxed text-muted-text">
+                      <span className="mt-[0.32rem] h-1.5 w-1.5 shrink-0 rounded-full bg-kapruka-purple/50" aria-hidden="true" />
+                      <span>{h}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : awaitingDetail || (Boolean(detail?.description) && !descSettled) ? (
           <div className="mt-4 animate-pulse space-y-2">
             <div className="h-3 w-full rounded bg-kapruka-card-muted" />
             <div className="h-3 w-11/12 rounded bg-kapruka-card-muted" />
             <div className="h-3 w-4/5 rounded bg-kapruka-card-muted" />
           </div>
+        ) : rawClean ? (
+          <p className="mt-3.5 line-clamp-[8] text-caption leading-relaxed text-muted-text">
+            {rawClean}
+          </p>
         ) : null}
 
         {/* Variant selector — only when there's a genuine choice. */}
@@ -330,6 +401,101 @@ function DetailBody({
         </button>
       </div>
     </>
+  );
+}
+
+/**
+ * Image gallery: a main image plus a thumbnail strip when the product has more
+ * than one photo (most `get_product` results do). Tapping a thumbnail swaps the
+ * main image. Broken URLs drop out individually — a failed thumbnail and the
+ * main image it backs both fall away, never leaving a broken frame.
+ */
+function Gallery({
+  images,
+  alt,
+  rating,
+}: {
+  images: string[];
+  alt: string;
+  rating: number | null;
+}) {
+  const [active, setActive] = useState(0);
+  const [failed, setFailed] = useState<Record<number, boolean>>({});
+
+  const visible = images
+    .map((src, i) => ({ src, i }))
+    .filter(({ src, i }) => Boolean(src) && !failed[i]);
+  // The chosen image if it's still good, else the first surviving one.
+  const current = visible.find((v) => v.i === active) ?? visible[0];
+
+  const markFailed = (i: number) =>
+    setFailed((f) => (f[i] ? f : { ...f, [i]: true }));
+
+  return (
+    <div>
+      <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kapruka-purple-soft">
+        {current ? (
+          // eslint-disable-next-line @next/next/no-img-element -- raw MCP URL, never constructed
+          <img
+            src={current.src}
+            alt={alt}
+            onError={() => markFailed(current.i)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-kapruka-purple/30">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-12 w-12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+          </div>
+        )}
+        {rating !== null && (
+          <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-kapruka-gold px-3 py-1.5 text-overline normal-case tracking-normal text-on-gold shadow-soft">
+            <StarIcon className="h-3 w-3 text-on-gold" />
+            {rating.toFixed(1)} rated
+          </span>
+        )}
+      </div>
+
+      {visible.length > 1 && (
+        <div className="scroll-soft mt-2.5 flex gap-2 overflow-x-auto pb-1">
+          {visible.map(({ src, i }) => {
+            const on = current?.i === i;
+            return (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setActive(i)}
+                aria-label={`View image ${i + 1}`}
+                aria-current={on}
+                className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 bg-kapruka-purple-soft transition-colors ${
+                  on
+                    ? "border-kapruka-purple"
+                    : "border-transparent hover:border-kapruka-line"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- raw MCP URL */}
+                <img
+                  src={src}
+                  alt=""
+                  onError={() => markFailed(i)}
+                  className="h-full w-full object-cover"
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
