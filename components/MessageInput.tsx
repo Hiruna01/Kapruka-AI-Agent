@@ -84,7 +84,7 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
       <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 sm:px-6 sm:pb-[calc(env(safe-area-inset-bottom)+0.875rem)] sm:pt-3.5">
         <form
           onSubmit={handleSubmit}
-          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-1.5 pl-4 shadow-card transition-all focus-within:border-kapruka-purple/25 focus-within:shadow-lift sm:p-2 sm:pl-4"
+          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-1.5 pl-4 shadow-lift transition-all focus-within:border-kapruka-purple/40 focus-within:ring-2 focus-within:ring-kapruka-purple/25 focus-within:shadow-card sm:p-2 sm:pl-4"
         >
           <textarea
             ref={textareaRef}
@@ -106,11 +106,11 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
             type="submit"
             disabled={!canSend}
             aria-label="Send message"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-kapruka-gold text-on-gold shadow-soft transition-all hover:bg-kapruka-gold-hover hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:bg-kapruka-purple-hover hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
           >
             {isLoading ? (
               <motion.span
-                className="h-4 w-4 rounded-full border-2 border-on-gold/30 border-t-on-gold"
+                className="h-4 w-4 rounded-full border-2 border-on-purple/30 border-t-on-purple"
                 animate={{ rotate: 360 }}
                 transition={{ duration: 0.7, repeat: Infinity, ease: "linear" }}
               />

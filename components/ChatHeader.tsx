@@ -1,7 +1,6 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import AccountMenu from "@/components/auth/AccountMenu";
 import type { ConciergeMode } from "@/lib/mode";
 
 interface ChatHeaderProps {
@@ -96,9 +95,8 @@ export default function ChatHeader({
           </motion.span>
         )}
       </button>
-
-        {/* Account — sign in / sign up / demo (hidden when Supabase is off) */}
-        <AccountMenu />
+        {/* Account (sign in / avatar) intentionally lives ONLY in the sidebar
+            footer now — removed here to avoid the redundant top-right control. */}
       </div>
     </motion.header>
   );

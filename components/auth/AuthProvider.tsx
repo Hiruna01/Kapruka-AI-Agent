@@ -37,6 +37,9 @@ interface AuthState {
     profile?: { fullName?: string; phone?: string },
   ) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  /** True when the account carries the admin role (app_metadata.role==="admin",
+   *  set from the Supabase dashboard — NOT user-writable). Gates admin tools. */
+  isAdmin: boolean;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -51,6 +54,13 @@ function friendlyError(message: string | undefined): string {
   if (/password should be at least/i.test(message))
     return "Please use a password of at least 6 characters.";
   return message;
+}
+
+/** Admin role lives in app_metadata (set via the Supabase dashboard, never by
+ *  the client) so it can't be self-assigned. Carried in the JWT — no DB call. */
+function isAdminUser(user: User | null): boolean {
+  const meta = user?.app_metadata as { role?: string } | undefined;
+  return meta?.role === "admin";
 }
 
 function nameFromUser(user: User | null): string | null {
@@ -150,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      isAdmin: isAdminUser(session?.user ?? null),
     }),
     [loading, session, signIn, signUp, signOut],
   );

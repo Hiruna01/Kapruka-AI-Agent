@@ -13,19 +13,21 @@ const DISMISS_KEY = "kapruka-signin-nudge-dismissed";
  * dismissal in localStorage so it never nags turn after turn. Hidden entirely
  * when signed in or when Supabase isn't configured.
  */
-export default function SignInNudge() {
+export default function SignInNudge({ hold = false }: { hold?: boolean }) {
   const { enabled, loading, user } = useAuth();
   const [visible, setVisible] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => {
-    if (!enabled || loading || user) return;
+    // `hold` defers the nudge while the first-visit intro modal is open, so the
+    // two never stack — the timer (re)starts once the intro is dismissed.
+    if (hold || !enabled || loading || user) return;
     if (typeof window === "undefined") return;
     if (window.localStorage.getItem(DISMISS_KEY)) return;
     // Let the shell settle before sliding it in.
     const t = window.setTimeout(() => setVisible(true), 2600);
     return () => window.clearTimeout(t);
-  }, [enabled, loading, user]);
+  }, [hold, enabled, loading, user]);
 
   const dismiss = () => {
     setVisible(false);

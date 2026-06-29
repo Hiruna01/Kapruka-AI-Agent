@@ -22,8 +22,8 @@ capable. Deploy a live public URL; submit before **30 June 2026**. Prize: Apple 
 - **AI brain:** Claude Sonnet 4.6 (`claude-sonnet-4-6`, Anthropic Messages API) — best for Tanglish; native MCP support.
 - **Tools:** Kapruka MCP via native connector (`mcp_servers` + an `mcp_toolset` in `tools`; beta
   `mcp-client-2025-11-20`). Anthropic web search = planned, **not yet wired**.
-- **Server:** Next.js API routes (`/api/chat`, `/api/product`, `/api/delivery`, `/api/order`, `/api/cities`)
-  — hold the API key, never in browser.
+- **Server:** Next.js API routes (`/api/chat`, `/api/product`, `/api/describe`, `/api/delivery`, `/api/order`,
+  `/api/cities`, `/api/memory`, `/api/chats`) — hold the API key, never in browser.
 - **Memory/DB/Auth:** Supabase (Postgres + auth). **Real email/password registration** (full name + SL mobile at
   sign-up; the demo-login button is REMOVED) + **chat persistence** (restore the active chat on refresh + a sidebar
   history list). Memory is **fully live** (RLS'd `customer_profile`/`recipients`/`order_history` +
@@ -85,11 +85,17 @@ no RAG (deliberately rejected; the MCP *is* live retrieval). Brain = Claude, Han
 
 See `info.md` for a full file-by-file walkthrough. In short — **the agent loop + a 3-pane UI are live**:
 
-- **Theme:** real Kapruka brand — indigo-violet `#3D2A7D` + gold `#F5A623`, now on a clean off-white canvas
-  `#F9F9FB` with charcoal `#1A1A1E` / slate `#6B7280` text and light-gray hairlines, as named tokens in
-  `globals.css` + `tailwind.config.ts` (premium, minimalist "SV" aesthetic; gold reserved for transactional
-  CTAs). Fonts: **Plus Jakarta Sans** (body/UI, geometric) + **Fraunces** (display headers) via `next/font`.
-  Brand mark = `public/kapruka-logo.png` everywhere (header, hero, in-chat assistant avatar).
+- **Theme:** real Kapruka brand — indigo-violet `#3D2A7D` + gold `#F5A623`, on a **softly warm off-white** canvas
+  `#F8F7F4` (a small warm tint, not cold `#F9F9FB`) with charcoal `#1A1A1E` / slate `#6B7280` text and light-gray
+  hairlines, as named tokens in `globals.css` + `tailwind.config.ts` (premium, minimalist "SV" aesthetic; gold
+  reserved for transactional CTAs — see the welcome-hero decorative-gold exception in Build principles). Fonts:
+  **Plus Jakarta Sans** (body/UI, geometric) + **Fraunces** (display headers) via `next/font`. Brand mark =
+  `public/kapruka-logo.png` everywhere (header, hero, in-chat assistant avatar). **Background:** the canvas is a
+  FLAT warm tint — a Sri Lankan gold-motif texture (`public/Background.png`, masked + `mix-blend-multiply`, lit by
+  indigo/gold radial glows, in a `WelcomeBackdrop` component spanning the whole centre column) was prototyped this
+  session then **REMOVED** as too busy; the asset stays in `public/` but is UNUSED. Don't re-add a background
+  pattern without an explicit ask. `globals.css` also defines 4 welcome-tile tint token pairs (`--kap-tint-{gift,
+  cake,flower,you}` + `-soft`) — warm decorative medallion accents.
 - **Chat bubbles:** the assistant's prose sits in a **white card bubble** (`AssistantText` in `MessageList`:
   `bg-kapruka-card` + hairline + `shadow-soft`, `rounded-bl-lg` tail toward the avatar) that hugs (`w-fit`) and
   grows with the streamed text; the user's voice stays in a high-contrast purple bubble on the right.
@@ -106,9 +112,33 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   `CyclingGreeting` rotates multilingual welcomes (`ආයුබොවන් → Welcome → नमस्ते → வணக்கம்`) with a soft 3D
   `rotateX` tilt (`AnimatePresence mode="popLayout"`, ~0.85s eased; honors reduced-motion); the signed-in name
   (`useAuth().displayName`) is appended as a **STATIC sibling** that never re-animates, ending with `!`. Time of
-  day from the Asia/Colombo clock drives the sub-question. Four **merchandised** entry tiles (custom stroked
-  icons, **NO emoji**); the last tile is **memory-aware** (signed-in → "Reorder from your history" firing the
-  order-history recall intent, else "Treat yourself"). `MessageInput` has a rotating multilingual placeholder.
+  day from the Asia/Colombo clock drives the sub-question. **Premium hero polish (this session):** the logo is a
+  **circular crest** (`rounded-full`, ~64px mobile / ~88px desktop) on a soft gold→indigo radial halo with a
+  hairline **gold ring**, haloed by `LogoSparkles` — 6 four-point **gold sparkles** that twinkle on staggered
+  loops (fade+scale+rotate; faint+still under reduced-motion). A slim **gold flourish divider** sits under the
+  question (first brand-accent beat). The four entry tiles are **category cards**: per-category tint medallion
+  (indigo gifting · caramel cakes · rose flowers · gold for-you, via the `--kap-tint-*` tokens), two-line label
+  (NO `truncate`), hover lift + gold hairline + sliding arrow. A quiet **trust strip** (Island-wide delivery ·
+  Real Kapruka catalogue · Secure checkout, gold-flecked stroked icons) sits below the tiles. The whole hero
+  enters as one staggered cascade. Four **merchandised** entry tiles (custom stroked icons, **NO emoji**); the
+  last tile is **memory-aware** (signed-in → "Reorder from your history" firing the order-history recall intent,
+  else "Treat yourself"). The greeting was **dialled down this session** (smaller + `font-medium`, not the heavy
+  `text-display`) and the tagline **darkened** (`text-ink/75`, not `text-muted-text`) for hierarchy/contrast.
+  `MessageInput` has a rotating multilingual placeholder; its composer now has a `shadow-lift` rest + a
+  **purple focus ring** (`focus-within:ring-kapruka-purple/25`), and the **send button is solid brand purple**
+  (`bg-kapruka-purple`, was gold — gold stays the checkout CTA, so purple is the correct primary here).
+- **First-visit intro modal** (`IntroNotice`, mounted in `ChatContainer` next to `SignInNudge`): a partial-screen,
+  brand-led card over a **blurred dimmed backdrop** (`bg-ink/40 backdrop-blur-md`, click-outside / Esc / X / CTA all
+  dismiss) shown **once per browser** to introduce the concierge + its features + the **demo-phase disclaimer**
+  ("Orders are test-mode only"). Brand crest (circular logo + gold ring), Fraunces title, 5 stroked-icon feature
+  rows (shop-by-chat · gifting · languages · delivery+tracking · remembers-you), purple "Start shopping" CTA (gold
+  stays decorative). Dismissal persists in **localStorage**, key `kapruka-intro-seen:v1` (exported
+  `hasSeenIntro()`/`markIntroSeen()`; **bump the `:vN` to re-show** after a feature update); private-mode `try/catch`
+  → at most once per session. Shows to **anonymous AND signed-in** (it's a site intro, not an auth prompt); resolved
+  after mount (700ms) so SSR/first paint match. **Reopenable anytime** via the sidebar footer "About this concierge"
+  button (`Sidebar.onShowAbout` → `setIntroOpen(true)`, doesn't touch the seen-flag). Coordinated with `SignInNudge`
+  via a `hold` prop (`hold={introOpen}`) so the two never stack — the nudge timer (re)starts only once the intro is
+  dismissed. `role="dialog"`/`aria-modal`, reduced-motion → plain fade. No DB/auth dependency.
 - **3-pane app shell** (`ChatContainer` = shell + state owner): a **light/white** `Sidebar` (left), center chat
   (`ChatHeader` + `MessageList` + `MessageInput`), right `ProductDetailPanel`. **The sidebar is honest** (no
   decorative badges/fake profile; the "Recent chats" list is REAL persisted history — see Chat persistence):
@@ -121,13 +151,23 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **`ChatHeader`:** NO fake status line (removed the green "online" pip + "Curating for you · Sri Lanka"); a live
   **mode chip** `Self-shopping ⇄ Gifting` driven by `detectMode` (`lib/mode.ts`, pure/client-safe — scans recent
   user turns for recipient/occasion cues incl. Sinhala/Tanglish; gifting is accented). Title de-duplicated to
-  "Concierge", **mobile-only** (the sidebar carries the brand on desktop). Bag button + `AccountMenu` unchanged.
+  "Concierge", **mobile-only** (the sidebar carries the brand on desktop). Right side = bag button ONLY; the
+  `AccountMenu` sign-in/avatar was **REMOVED from the header this session** — sign-in/account now lives ONLY in the
+  sidebar footer (killed the redundant top-right "Sign in" control).
 - **`/api/chat` STREAMS** (`client.beta.messages.stream`) newline-delimited-JSON `ChatStreamEvent`s
   (`lib/types.ts`): `text` deltas, `tool_use` (with a human label from `lib/activity.ts`), whole
   `tool_result`, `pay_link`, `done`/`error`. `ChatContainer` reads the stream into a streaming
   assistant message; `MessageList` renders thinking → `AgentActivity` → typed prose. **Prompt caching:** the system prompt carries a
   `cache_control` breakpoint, which (prefix order tools→system→messages) caches the tools+system prefix —
   re-read at ~0.1× on later turns. Verify via `usage.cache_read_input_tokens`.
+- **Instant first feedback (no dead air):** the network-bound memory load + reflection pre-gate now run INSIDE
+  the ReadableStream `start()` (NOT the POST body), so TTFB is instant. `start()` first emits a `working` activity
+  (`WORKING_ACTIVITY_ID`, `lib/types.ts`; label `WORKING_LABEL` "Getting things ready…") shown as a visible thinking
+  step, settled to done on the first text/tool/reflection frame (`settleWorking()`). Tool activity is emitted at
+  `content_block_start` with a generic by-name label (`toolActivityLabel(name)` — input arg now optional) so the
+  "tool using" state shows before the args stream, then refined to the args label at `content_block_stop`; the client
+  `tool_use` handler UPSERTS by tool-use id (no duplicate). The Anthropic stream is created inside `start()` (local
+  `s`, mirrored to outer `stream` for `cancel()`, which aborts only if it exists).
 - **Search → cards:** `kapruka_search_products` → `ProductCarousel` of `ProductCard`s. **Tapping a card
   OPENS the detail panel** (it no longer sends a chat message). **Premium card aesthetic** (Apple/Stripe-style):
   4/5 image on a neutral surface with a blur-up skeleton + hairline; a **rating trust signal** (gold star, only
@@ -135,10 +175,23 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   never an always-on urgency pill; **charcoal price** as the focal point (gold demoted to just the rating star);
   a flat **charcoal "Add to bag" CTA** (no gradient) with a bag icon; a hover-revealed save heart; category/`summary`
   never rendered. Carousel prev/next are hover-revealed and off the image. Never invented "Bestseller"-style tags.
+- **No mismatched cards (`[[hide_products]]`):** the MCP search is keyword-loose (a "cooking oil" search can return
+  a flower lamp; "vegetable oil" → fresh veggie packs). The system prompt makes the agent query with CORE keywords
+  only (strip filler/recipient/occasion words), judge relevance after each search, try ONE refined re-search, and —
+  when nothing genuinely matches — reply honestly ("Kapruka doesn't have it"), offer an alternative, and append
+  `[[hide_products]]` (`parseHideProductsDirective`/`hasHideProductsMarker`, `lib/products.ts`; `ChatMessage.hideProducts`).
+  The client suppresses that turn's carousel/detail blocks (tracking timelines unaffected), detects the marker LIVE
+  during streaming so junk cards never flash, and persists the flag in `lib/chats.ts` meta. Use ONLY when no result fits.
 - **`/api/product`** powers the detail panel: **direct MCP `get_product`** (`lib/kapruka-mcp.ts`) first,
   **Anthropic-connector fallback** on Cloudflare 403. Panel paints instantly from the search row, then fills
   the real `description` + `variants` (weight selector only when >1 variant); client-cached by id. Delivery
-  note is neutral (no fabricated "same-day"); renders real `description`, **never `summary`**.
+  note is neutral (no fabricated "same-day"). **Multi-image gallery:** the panel renders ALL `detail.images`
+  (main image + thumbnail strip; broken URLs drop out individually). **LLM-polished description:** a SEPARATE
+  **`/api/describe`** route (Haiku 4.5, `lib/describe.ts` → `StructuredDescription {summary, highlights[]}`,
+  fail-open `parseStructuredDescription`) reformats the noisy raw `description` into a summary + feature bullets —
+  **only re-structuring facts in the source, never inventing**, stripping SKU/boilerplate. Kept separate from
+  `/api/product` so images/variants paint instantly while the copy loads; client-cached by id (module-level Map in
+  the panel); falls back to `cleanDescription` (raw, never `summary`) on any failure.
 - **Inline product detail card** (`ProductDetailCard`): when the agent calls `kapruka_get_product` (or a
   search returns exactly 1), `MessageList` renders a horizontal in-transcript card — image wall + click-to-zoom
   **lightbox** (portalled to body), two-axis **Colour×Size** selector (`lib/variants.ts`; hex colours →
@@ -177,8 +230,12 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   model resolves "the 3rd one" / "the one I clicked". System prompt tells it to give a brief intro and
   NOT re-list products in text. **Only id/name/price reach the model — never the full payload.**
 - **Order test-mode guard:** unchanged — pay link shown as non-clickable "TEST MODE" text + server warning.
-- **Tool I/O debug panel:** `MessageList` shows a collapsible per-tool **Input+Output** panel under each
-  assistant turn (dev affordance — gate it before deploy).
+- **Tool I/O debug panel (ADMIN-ONLY):** `MessageList` shows a collapsible per-tool **Input+Output** panel under
+  each assistant turn (the `ToolData` component). It is now gated to admin accounts —
+  `showToolData = hasToolData && isAdmin` (`useAuth().isAdmin`), so regular + anonymous shoppers never see it (no
+  empty tail either). See **Admin role**. NOTE: this is a presentational gate only — the raw `tool_result` JSON is
+  still streamed to every client (the UI needs it to render cards), so a technical user can still read it in
+  DevTools; true data isolation would require server-side payload stripping (out of scope, would break cards).
 - **Supabase auth + memory schema (LIVE, optional):** two clients — browser anon (`lib/supabase/client.ts`,
   returns `null` when unconfigured so anonymous chat is untouched) and a `server-only` service-role client
   (`lib/supabase/server.ts`, never in a client bundle). `AuthProvider` (in `app/layout.tsx`) exposes
@@ -189,12 +246,22 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   auth only; `scripts/seed-demo.ts` kept as a dev-only seeder). **Auth model:** client localStorage session + a
   bearer token verified server-side (`resolveUserId`) — NOT `@supabase/ssr` cookies. **Email confirmation must be OFF**
   in Supabase Auth settings (sign-up assumes an immediate session). `SignInNudge` = a once-only, localStorage-dismissed
-  prompt for anonymous users. Schema in `supabase/migrations/0001_init_memory.sql` — `customer_profile` / `recipients` /
+  prompt for anonymous users (now takes a `hold` prop, set to `introOpen`, so it defers while the first-visit
+  `IntroNotice` is up — the two never stack). Schema in `supabase/migrations/0001_init_memory.sql` — `customer_profile` / `recipients` /
   `order_history`, **RLS on every table** (`auth.uid() = user_id`). Seed the demo account (Kandy + Munchee,
   recipient "Amma" eggless/nut-allergy, one past order) via `npm run seed:demo` (`scripts/seed-demo.ts`,
   service-role). Types + demo creds in `lib/supabase/memory.ts`. Supabase keys live in **`.env`** (auto-loaded
   by Next, NOT `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (short new
   `sb_publishable_…` format), `SUPABASE_SERVICE_ROLE_KEY` (`sb_secret_…`, not a long JWT).
+- **Admin role (LIVE):** admin status is the **`app_metadata.role === "admin"`** claim on the Supabase auth user —
+  carried in the JWT (no DB call, NO schema change) and **not client-writable** (so a shopper can't self-promote;
+  never use user-editable `user_metadata` for this). `AuthProvider` exposes `isAdmin` via `isAdminUser(user)`;
+  `useAuth().isAdmin` is the single UI switch for admin affordances (currently just the Tool I/O panel — see Tool
+  I/O debug panel). **Create an admin from the Supabase dashboard SQL editor** (not the registration page):
+  `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}'::jsonb where email='…';` then
+  the account must **sign out + back in** for a fresh JWT. **Future admin tools that DO something privileged** (not
+  just show UI) MUST also re-verify admin **server-side** from the bearer token (extend `resolveUserId` /
+  a `requireAdmin` helper) — the client `isAdmin` flag is fine for UI gating but spoofable for server actions.
 - **Chat persistence (LIVE, signed-in only):** `chat_sessions` + `chat_messages` (migration `0004_chat_history.sql`,
   RLS `auth.uid()=user_id`; `chat_messages.id` = the client `ChatMessage.id` so a full-conversation sync **UPSERTs**
   idempotently — no seq/dedupe). `lib/chats.ts` = pure (de)serialize (`meta` jsonb carries
@@ -363,7 +430,13 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   before driving the auth UI in preview. DOM presence reads (incl. `disabled`) ARE reliable.
 - **Probe a pure `lib/*` parser fast:** drop a throwaway `scripts/_probe-*.ts` importing it via the `@/` alias and
   run `npx tsx scripts/_probe-*.ts` (tsx DOES resolve the tsconfig `@/*` path) against sample + edge payloads, then
-  delete it — how `lib/tracking.ts` was verified without UI/credits.
+  delete it — how `lib/tracking.ts`, `parseHideProductsDirective`, and `parseStructuredDescription` were verified.
+- **Verify a stream's FRAME ORDER without a browser:** curl `/api/chat` and inspect the NDJSON — confirms e.g.
+  `working`→tool-activity→text ordering, the early generic tool label, or `[[hide_products]]` in the reassembled
+  text. Reassemble streamed `text` frames with a `node -e` one-liner (`JSON.parse` per line). `/api/describe` can be
+  curled directly with a sample `{name,description}` to eyeball the polished output.
+- **Git Bash `/tmp` ≠ native `python`'s `/tmp`** on Windows (curl writes to MSYS `/tmp`, `python` reads native →
+  FileNotFoundError). Use `node` for JSON post-processing, or write to `$LOCALAPPDATA/Temp/...`.
 - **Windows port 3000:** free it before `preview_start` (it refuses a non-preview server) or `next build`:
   `for pid in $(netstat -ano | grep ":3000 " | grep LISTEN | awk '{print $5}' | sort -u); do taskkill //F //PID $pid; done`
   (note `//F //PID` double-slash in Git Bash).
@@ -389,7 +462,10 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   invented tags, ratings, or delivery promises. Never render the SEO `summary`.
 - **No fake chrome** — every control does something real; no decorative nav/badges/fake "online" status
   pips, no hardcoded identity (the profile reflects real `useAuth` state; "Recent chats" is real persisted history). Avoid OS emoji in UI (custom stroked
-  icons instead). **Gold is the transactional checkout CTA ONLY** — keep other actions purple/neutral.
+  icons instead). **Gold is the transactional checkout CTA ONLY** — keep other actions purple/neutral. **ONE
+  approved exception:** the welcome/empty hero (`EmptyState`) may use gold as a *decorative hairline/halo* accent
+  (logo gold ring, sparkles, gold flourish divider, trust-strip icon tints) — never a gold-filled button there.
+  Everywhere else gold stays the checkout CTA.
 - **Memory must be visible** — in-session ledger + live cart/badge, cross-session Supabase persistence, and
   on-screen recall chips are ALL live; Magic Checkout is where memory visibly pays off (one-tap prefill).
 - **Reflection is gated** — runs only before final recommendations / cart confirm / order creation.

@@ -31,6 +31,8 @@ interface SidebarProps {
   activeChatId: string | null;
   /** Open a past conversation by id. */
   onOpenChat: (id: string) => void;
+  /** Reopen the first-visit intro modal ("About this concierge"). */
+  onShowAbout: () => void;
 }
 
 type NavItem = {
@@ -83,6 +85,7 @@ export default function Sidebar({
   sessions,
   activeChatId,
   onOpenChat,
+  onShowAbout,
 }: SidebarProps) {
   const { enabled, user, displayName, signOut } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
@@ -208,6 +211,28 @@ export default function Sidebar({
             </>
           )}
         </div>
+
+        {/* About — reopens the first-visit intro / feature overview. */}
+        <button
+          type="button"
+          onClick={onShowAbout}
+          className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-[1rem] w-[1rem] shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5M12 8h.01" />
+          </svg>
+          About this concierge
+        </button>
 
         {/* Footer — live auth state. */}
         <div className="border-t border-kapruka-line pt-4">

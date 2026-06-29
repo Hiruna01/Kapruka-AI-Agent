@@ -10,6 +10,7 @@ import ProductDetailPanel from "@/components/ProductDetailPanel";
 import CartDrawer from "@/components/CartDrawer";
 import CheckoutPanel from "@/components/CheckoutPanel";
 import SignInNudge from "@/components/auth/SignInNudge";
+import IntroNotice, { hasSeenIntro, markIntroSeen } from "@/components/IntroNotice";
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
   getClientSessionId,
@@ -119,6 +120,15 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   // Left rail visibility — hidden by default on mobile, open by default on
   // desktop. On mobile it behaves as an overlay drawer.
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // First-visit intro modal — shown once per browser (localStorage), reopenable
+  // from the sidebar "About". Resolved after mount so SSR/first paint match.
+  const [introOpen, setIntroOpen] = useState(false);
+  useEffect(() => {
+    if (hasSeenIntro()) return;
+    const t = window.setTimeout(() => setIntroOpen(true), 700);
+    return () => window.clearTimeout(t);
+  }, []);
 
   // Shopping cart — the single source of truth. Client-side only; reaches the
   // MCP only at checkout. Persists across "New conversation" (it's the bag,
@@ -1199,6 +1209,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
             sessions={chatSessions}
             activeChatId={activeChatId}
             onOpenChat={openChat}
+            onShowAbout={() => setIntroOpen(true)}
           />
         )}
       </AnimatePresence>
@@ -1286,7 +1297,14 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
       />
 
       {/* One-time, dismissible "sign in to be remembered" nudge (anonymous only) */}
-      <SignInNudge />
+      <IntroNotice
+        open={introOpen}
+        onClose={() => {
+          markIntroSeen();
+          setIntroOpen(false);
+        }}
+      />
+      <SignInNudge hold={introOpen} />
     </div>
   );
 }

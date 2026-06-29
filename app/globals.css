@@ -29,8 +29,9 @@
   --kap-gold-soft: 255 243 224; /* #FFF3E0 tinted fill */
   --kap-on-gold: 43 30 92; /* #2B1E5C deep purple text on gold */
 
-  /* Surfaces — clean, cool off-white. Crisp, modern, "Silicon Valley" minimal. */
-  --kap-bg: 249 249 251; /* #F9F9FB clean soft off-white page */
+  /* Surfaces — off-white page with a small, warm tint so it feels hospitable
+     against the white rail/cards, without any pattern or wash. */
+  --kap-bg: 248 247 244; /* #F8F7F4 softly warm off-white page */
   --kap-card: 255 255 255; /* #FFFFFF cards / panels */
   --kap-card-muted: 249 250 251; /* #F9FAFB subtle neutral fills */
   --kap-line: 235 236 239; /* #EBECEF thin light-gray hairline */
@@ -41,6 +42,18 @@
   --kap-faint: 156 163 175; /* #9CA3AF slate, placeholder / hints */
   --kap-on-purple: 244 242 251; /* #F4F2FB text on purple */
   --kap-on-purple-muted: 191 184 219; /* #BFB8DB muted text on purple */
+
+  /* Welcome-screen category tints — warm, harmonious medallion accents.
+     Decorative only (entry tiles): indigo gifting, caramel cakes, rose
+     flowers, gold "for you". Soft = pale fill, solid = icon / hover fill. */
+  --kap-tint-gift: 61 42 125; /* indigo (brand purple) */
+  --kap-tint-gift-soft: 235 232 246;
+  --kap-tint-cake: 186 110 38; /* warm caramel */
+  --kap-tint-cake-soft: 250 236 220;
+  --kap-tint-flower: 190 84 116; /* rose */
+  --kap-tint-flower-soft: 250 231 238;
+  --kap-tint-you: 194 134 28; /* deep gold */
+  --kap-tint-you-soft: 255 243 224;
 }
 
 * {
