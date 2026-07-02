@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import BrandMark from "@/components/BrandMark";
 import type { ConciergeMode } from "@/lib/mode";
 
 interface ChatHeaderProps {
@@ -8,9 +9,7 @@ interface ChatHeaderProps {
   cartCount: number;
   /** Opens the cart drawer. */
   onOpenCart: () => void;
-  /** True when the left sidebar is collapsed. */
-  sidebarHidden?: boolean;
-  /** Re-opens the collapsed left sidebar. */
+  /** Opens the sidebar — on mobile this is the drawer; desktop uses the rail. */
   onOpenSidebar?: () => void;
   /** The active adaptive mode — drives the header mode chip. */
   mode?: ConciergeMode;
@@ -25,7 +24,6 @@ interface ChatHeaderProps {
 export default function ChatHeader({
   cartCount,
   onOpenCart,
-  sidebarHidden = false,
   onOpenSidebar,
   mode = "self",
 }: ChatHeaderProps) {
@@ -40,18 +38,11 @@ export default function ChatHeader({
         <button
           type="button"
           onClick={onOpenSidebar}
-          title="Open sidebar"
-          aria-label="Open sidebar"
-          className={`shrink-0 rounded-[9px] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 ${
-            sidebarHidden ? "block" : "block lg:hidden"
-          }`}
+          title="Open menu"
+          aria-label="Open menu"
+          className="block shrink-0 rounded-[10px] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 lg:hidden"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-          <img
-            src="/kapruka-logo.png"
-            alt="Kapruka"
-            className="h-8 w-8 rounded-[9px] object-cover shadow-soft"
-          />
+          <BrandMark className="h-8 w-8 rounded-[10px] shadow-soft" />
         </button>
         {/* Title — only on mobile (the sidebar carries the brand on desktop). */}
         <span className="truncate whitespace-nowrap font-display text-[0.92rem] font-semibold tracking-tight text-ink lg:hidden">
@@ -63,40 +54,43 @@ export default function ChatHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-      {/* Bag button — opens the cart drawer, with a live item-count badge */}
-      <button
-        type="button"
-        onClick={onOpenCart}
-        title="Your bag"
-        aria-label={`Your bag${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
-        className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-kapruka-line bg-kapruka-card text-muted-text transition-colors hover:border-kapruka-purple/25 hover:text-kapruka-purple"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          className="h-[1.05rem] w-[1.05rem]"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.7}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+        {/* Cart — the prototype's bordered pill with a live, inline gold badge.
+            Label collapses on the smallest screens; the icon always shows. */}
+        <button
+          type="button"
+          onClick={onOpenCart}
+          title="Your cart"
+          aria-label={`Your cart${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
+          className="relative inline-flex h-[42px] shrink-0 items-center gap-2 rounded-[13px] border border-kapruka-line bg-kapruka-card px-3 text-[0.8rem] font-semibold text-kapruka-purple shadow-soft transition-transform hover:-translate-y-px sm:px-4"
         >
-          <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" />
-        </svg>
-        {cartCount > 0 && (
-          <motion.span
-            key={cartCount}
-            initial={{ scale: 0.4 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", stiffness: 520, damping: 16 }}
-            className="absolute -right-1 -top-1 flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-kapruka-gold px-1 text-[0.62rem] font-bold text-on-gold shadow-soft"
+          <svg
+            viewBox="0 0 24 24"
+            className="h-[1.05rem] w-[1.05rem]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            {cartCount > 99 ? "99+" : cartCount}
-          </motion.span>
-        )}
-      </button>
+            <path d="M6 8h12l-1 12H7zM5 8l1-4h12l1 4" />
+            <path d="M9 8a3 3 0 016 0" />
+          </svg>
+          <span className="hidden sm:inline">Cart</span>
+          {cartCount > 0 && (
+            <motion.span
+              key={cartCount}
+              initial={{ scale: 0.4 }}
+              animate={{ scale: 1 }}
+              transition={{ type: "spring", stiffness: 520, damping: 16 }}
+              className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-kapruka-gold px-1.5 text-[0.68rem] font-bold text-on-gold"
+            >
+              {cartCount > 99 ? "99+" : cartCount}
+            </motion.span>
+          )}
+        </button>
         {/* Account (sign in / avatar) intentionally lives ONLY in the sidebar
-            footer now — removed here to avoid the redundant top-right control. */}
+            footer / rail now — removed here to avoid a redundant top-right control. */}
       </div>
     </motion.header>
   );

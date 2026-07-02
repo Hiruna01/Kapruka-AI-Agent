@@ -18,6 +18,7 @@ import {
 import { trackingFromResult, type TrackingView } from "@/lib/tracking";
 import type { CartLineInput } from "@/lib/cart";
 import Markdown from "@/components/Markdown";
+import BrandMark from "@/components/BrandMark";
 import ProductCarousel from "@/components/ProductCarousel";
 import ProductDetailCard from "@/components/ProductDetailCard";
 import DeliveryTrackingCard from "@/components/DeliveryTrackingCard";
@@ -289,8 +290,8 @@ function MessageRow({
         >
           {isUser
             ? hasText && (
-                // User voice — a strong, high-contrast purple anchor on the right.
-                <div className="rounded-3xl rounded-br-lg bg-kapruka-purple px-4 py-2.5 text-[0.95rem] text-on-purple shadow-soft sm:text-body">
+                // User voice — a strong, high-contrast indigo anchor on the right.
+                <div className="bg-kap-gradient rounded-3xl rounded-br-lg px-4 py-2.5 text-[0.95rem] text-on-purple shadow-soft sm:text-body">
                   <p className="whitespace-pre-wrap leading-relaxed">
                     {displayText}
                   </p>
@@ -420,7 +421,7 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
       initial={{ opacity: 0, y: 6, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.3, ease: easeOut }}
-      className="w-fit max-w-full rounded-3xl rounded-bl-lg border border-kapruka-line bg-kapruka-card px-4 py-2.5 text-[0.95rem] leading-relaxed text-slate-800 shadow-soft sm:px-[1.1rem] sm:py-3 sm:text-base"
+      className="w-fit max-w-full rounded-3xl rounded-bl-lg border border-kapruka-line bg-kapruka-card px-4 py-2.5 text-[0.95rem] leading-relaxed text-ink shadow-soft sm:px-[1.1rem] sm:py-3 sm:text-base"
     >
       <Markdown>{typed}</Markdown>
     </motion.div>
@@ -428,15 +429,9 @@ function AssistantText({ text, streaming }: { text: string; streaming: boolean }
 }
 
 function Avatar() {
-  return (
-    // The Kapruka brand mark stands in for the assistant's identity.
-    // eslint-disable-next-line @next/next/no-img-element -- static brand asset, no optimization needed
-    <img
-      src="/kapruka-logo.png"
-      alt="Kapruka concierge"
-      className="mt-0.5 h-7 w-7 shrink-0 rounded-xl object-cover shadow-soft ring-1 ring-kapruka-line sm:h-8 sm:w-8"
-    />
-  );
+  // The Kapruka brand mark (gold glyph on an indigo orb) stands in for the
+  // assistant's identity — a round avatar beside each reply.
+  return <BrandMark className="mt-0.5 h-7 w-7 shrink-0 rounded-full shadow-soft sm:h-8 sm:w-8" />;
 }
 
 /**
@@ -758,45 +753,57 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center py-7 text-center sm:py-14">
-      {/* Brand crest — logo on a soft gold/indigo halo with a hairline gold ring,
-          haloed by twinkling gold sparkles */}
+      {/* Brand orb — the gold glyph on a breathing indigo orb, wrapped in a
+          softly pulsing gold/indigo halo and haloed by twinkling gold sparkles. */}
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.6, ease: easeOut }}
-        className="relative"
+        className="relative flex h-[7.5rem] w-[7.5rem] items-center justify-center sm:h-32 sm:w-32"
       >
         <div
           aria-hidden
-          className="absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgb(var(--kap-gold)/0.22),rgb(var(--kap-purple)/0.08),transparent)] blur-xl"
+          className="kp-halo absolute inset-0 rounded-full bg-[radial-gradient(circle,rgb(var(--kap-gold)/0.4),rgb(var(--kap-purple-hover)/0.18)_55%,transparent_70%)] blur-[6px]"
         />
         <LogoSparkles />
-        <div className="relative overflow-hidden rounded-full shadow-lift ring-1 ring-kapruka-gold/40">
-          {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-          <img
-            src="/kapruka-logo.png"
-            alt="Kapruka"
-            className="h-16 w-16 object-cover sm:h-[5.5rem] sm:w-[5.5rem]"
-          />
-        </div>
+        <BrandMark className="kp-breathe relative h-[5.4rem] w-[5.4rem] rounded-full shadow-lift ring-1 ring-kapruka-gold/40 sm:h-[5.6rem] sm:w-[5.6rem]" />
       </motion.div>
+
+      {/* Eyebrow — the brand name, bronze, spaced */}
+      <motion.span
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
+        className="mt-4 text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-kapruka-bronze"
+      >
+        Kapruka Concierge
+      </motion.span>
 
       <motion.h2
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1, ease: easeOut }}
-        className="mt-6 flex min-h-[1.3em] items-center justify-center font-display text-[1.9rem] font-medium leading-[1.15] tracking-tight text-ink sm:mt-7 sm:text-[2.5rem]"
+        transition={{ duration: 0.5, delay: 0.12, ease: easeOut }}
+        className="mt-3 flex min-h-[1.3em] items-center justify-center font-display text-[1.9rem] font-medium leading-[1.15] tracking-tight text-ink sm:text-[2.6rem]"
       >
         <CyclingGreeting name={firstName} />
       </motion.h2>
 
+      {/* The question — Newsreader italic with a slow gold→indigo shimmer. */}
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.18, ease: easeOut }}
-        className="mt-3 max-w-[22rem] text-balance text-[1.1rem] leading-relaxed text-ink sm:max-w-md sm:text-[1.35rem]"
+        className="mt-3 max-w-[22rem] text-balance sm:max-w-md"
       >
-        {question}
+        <span
+          className="kp-shimmer bg-clip-text font-display text-[1.3rem] italic leading-relaxed text-transparent sm:text-[1.55rem]"
+          style={{
+            backgroundImage:
+              "linear-gradient(90deg, rgb(var(--kap-bronze)), rgb(var(--kap-purple-hover)), rgb(var(--kap-bronze)))",
+          }}
+        >
+          {question}
+        </span>
       </motion.p>
 
       {/* Slim gold flourish — the first whisper of the brand accent */}
@@ -827,7 +834,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.34 + i * 0.07, ease: easeOut }}
-            className="group relative flex items-center gap-4 rounded-2xl border border-kapruka-line bg-kapruka-card p-4 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-gold/40 hover:shadow-lift"
+            className="group relative flex items-center gap-4 rounded-2xl border border-kapruka-bronze/20 bg-kapruka-card p-4 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-bronze/45 hover:shadow-lift"
           >
             <span
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${s.tint.soft} ${s.tint.solid}`}
@@ -835,7 +842,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
               <s.Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-overline uppercase text-ink-faint">
+              <span className="block text-overline uppercase text-kapruka-bronze">
                 {s.eyebrow}
               </span>
               <span className="mt-0.5 block text-[0.95rem] leading-snug text-ink sm:text-body">
@@ -855,17 +862,17 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-caption text-muted-text"
       >
         <span className="inline-flex items-center gap-1.5">
-          <TruckIcon className="h-3.5 w-3.5 text-kapruka-gold" />
+          <TruckIcon className="h-3.5 w-3.5 text-kapruka-bronze" />
           Island-wide delivery
         </span>
         <span aria-hidden className="h-1 w-1 rounded-full bg-kapruka-line" />
         <span className="inline-flex items-center gap-1.5">
-          <TagIcon className="h-3.5 w-3.5 text-kapruka-gold" />
+          <TagIcon className="h-3.5 w-3.5 text-kapruka-bronze" />
           Real Kapruka catalogue
         </span>
         <span aria-hidden className="h-1 w-1 rounded-full bg-kapruka-line" />
         <span className="inline-flex items-center gap-1.5">
-          <ShieldIcon className="h-3.5 w-3.5 text-kapruka-gold" />
+          <ShieldIcon className="h-3.5 w-3.5 text-kapruka-bronze" />
           Secure checkout
         </span>
       </motion.div>

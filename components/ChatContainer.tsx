@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "@/components/Sidebar";
+import CollapsedRail from "@/components/CollapsedRail";
 import ChatHeader from "@/components/ChatHeader";
 import MessageList from "@/components/MessageList";
 import MessageInput from "@/components/MessageInput";
@@ -1214,11 +1215,21 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         )}
       </AnimatePresence>
 
+      {/* Collapsed desktop rail — the slim icon rail shown when the full sidebar
+          is hidden (lg+ only; mobile uses the header brand button instead). */}
+      {!sidebarOpen && (
+        <CollapsedRail
+          onExpand={() => setSidebarOpen(true)}
+          onNewConversation={handleNewConversation}
+          onPrompt={handleSidebarPrompt}
+          onShowAbout={() => setIntroOpen(true)}
+        />
+      )}
+
       <main className="relative flex min-w-0 flex-1 flex-col">
         <ChatHeader
           cartCount={cartCount(cart)}
           onOpenCart={() => setCartOpen(true)}
-          sidebarHidden={!sidebarOpen}
           onOpenSidebar={() => setSidebarOpen(true)}
           mode={detectMode(messages)}
         />
@@ -1251,7 +1262,11 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           }}
           onEditPayLink={handleEditPayLink}
         />
-        <MessageInput onSend={sendMessage} isLoading={isLoading} />
+        <MessageInput
+          onSend={sendMessage}
+          isLoading={isLoading}
+          showSuggestions={messages.length === 0 && !isLoading && !restoring}
+        />
       </main>
 
       <AnimatePresence>

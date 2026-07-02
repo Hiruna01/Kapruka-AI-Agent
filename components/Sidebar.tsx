@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AuthDialog from "@/components/auth/AuthDialog";
+import BrandMark from "@/components/BrandMark";
+import { NAV, Glyph, PanelIcon, InfoIcon, type NavItem } from "@/components/sidebar-nav";
 import type { ChatSessionSummary } from "@/lib/chats";
 
 /**
@@ -35,49 +37,6 @@ interface SidebarProps {
   onShowAbout: () => void;
 }
 
-type NavItem = {
-  label: string;
-  icon: JSX.Element;
-  /** "home" returns to the welcome screen; "prompt" sends a real message. */
-  action: { kind: "home" } | { kind: "prompt"; text: string };
-  active?: boolean;
-};
-
-const NAV: NavItem[] = [
-  {
-    label: "Discover",
-    active: true,
-    action: { kind: "home" },
-    icon: (
-      <>
-        <circle cx="11" cy="11" r="7" />
-        <path d="M21 21l-4-4" />
-      </>
-    ),
-  },
-  {
-    label: "Gift ideas",
-    action: { kind: "prompt", text: "Help me find a gift for someone special" },
-    icon: (
-      <>
-        <rect x="3.5" y="9" width="17" height="12" rx="1" />
-        <path d="M3.5 13h17M12 9v12M12 9S10 4.5 7.8 5.5 9.5 9 12 9zM12 9s2-4.5 4.2-3.5S14.5 9 12 9z" />
-      </>
-    ),
-  },
-  {
-    label: "Track an order",
-    action: { kind: "prompt", text: "I'd like to track my order" },
-    icon: (
-      <>
-        <path d="M3 7h11v9H3zM14 11h4l3 3v2h-7z" />
-        <circle cx="7" cy="18.5" r="1.5" />
-        <circle cx="17.5" cy="18.5" r="1.5" />
-      </>
-    ),
-  },
-];
-
 export default function Sidebar({
   onNewConversation,
   onCollapse,
@@ -106,21 +65,16 @@ export default function Sidebar({
       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       className="fixed inset-y-0 left-0 z-50 flex shrink-0 overflow-hidden [--sidebar-width:min(84vw,320px)] lg:relative lg:z-auto lg:[--sidebar-width:252px]"
     >
-      <div className="flex h-full w-[min(84vw,320px)] flex-col border-r border-kapruka-line bg-kapruka-card px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] shadow-lift lg:w-[252px] lg:pb-5 lg:pt-6 lg:shadow-none">
+      <div className="flex h-full w-[min(84vw,320px)] flex-col border-r border-kapruka-line bg-gradient-to-b from-kapruka-bg to-kapruka-bg-deep px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)] shadow-lift lg:w-[252px] lg:pb-5 lg:pt-6 lg:shadow-none">
         {/* Brand + collapse toggle */}
         <div className="flex items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-            <img
-              src="/kapruka-logo.png"
-              alt="Kapruka"
-              className="h-9 w-9 shrink-0 rounded-[10px] object-cover ring-1 ring-kapruka-line"
-            />
+            <BrandMark className="h-10 w-10 shrink-0 rounded-[13px] shadow-soft" />
             <div className="flex flex-col leading-none">
-              <span className="font-display text-[1.05rem] font-semibold tracking-tight text-kapruka-purple">
+              <span className="font-display text-[1.15rem] font-semibold tracking-tight text-ink">
                 Kapruka
               </span>
-              <span className="mt-1 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted-text">
+              <span className="mt-1 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-kapruka-bronze">
                 Concierge
               </span>
             </div>
@@ -136,12 +90,12 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* New conversation — the rail's primary action. Brand purple (gold is
-            reserved for the transactional checkout CTA). */}
+        {/* New conversation — the rail's primary action. Indigo gradient (the
+            new primary CTA convention; gold is now decorative). */}
         <button
           type="button"
           onClick={onNewConversation}
-          className="mt-6 flex w-full items-center gap-2.5 rounded-xl bg-kapruka-purple px-3.5 py-2.5 text-caption font-semibold text-on-purple shadow-soft transition-colors hover:bg-kapruka-purple-hover"
+          className="bg-kap-gradient mt-6 flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-caption font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
         >
           <Glyph>
             <path d="M12 5v14M5 12h14" />
@@ -218,19 +172,7 @@ export default function Sidebar({
           onClick={onShowAbout}
           className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-[1rem] w-[1rem] shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.7}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 11v5M12 8h.01" />
-          </svg>
+          <InfoIcon />
           About this concierge
         </button>
 
@@ -238,7 +180,7 @@ export default function Sidebar({
         <div className="border-t border-kapruka-line pt-4">
           {enabled && user ? (
             <div className="flex items-center gap-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple text-caption font-semibold text-on-purple">
+              <div className="bg-kap-gradient flex h-8 w-8 items-center justify-center rounded-full text-caption font-semibold text-on-purple">
                 {(displayName ?? "?").charAt(0).toUpperCase()}
               </div>
               <div className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -304,42 +246,5 @@ export default function Sidebar({
         <AuthDialog open={authOpen} onClose={() => setAuthOpen(false)} />
       )}
     </motion.aside>
-  );
-}
-
-/** Shared 24×24 stroked icon wrapper. */
-function Glyph({ children }: { children: React.ReactNode }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-[1.05rem] w-[1.05rem] shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
-
-/** Sidebar-toggle glyph — a panel with a divider (ChatGPT-style). */
-function PanelIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-[1.1rem] w-[1.1rem]"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <line x1="9" y1="4" x2="9" y2="20" />
-    </svg>
   );
 }

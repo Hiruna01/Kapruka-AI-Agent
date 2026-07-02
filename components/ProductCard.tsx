@@ -154,7 +154,7 @@ export default function ProductCard({
             </span>
           ) : null}
 
-          {/* Add to bag — charcoal primary CTA (Apple-style), flat, no gradient. */}
+          {/* Add to bag — indigo-gradient primary CTA (the new convention). */}
           <button
             type="button"
             disabled={outOfStock}
@@ -170,7 +170,7 @@ export default function ProductCard({
               });
               setAdded(true);
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-2.5 text-[0.78rem] font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text sm:text-caption"
+            className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[0.78rem] font-semibold text-on-purple shadow-soft transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:bg-none disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:hover:translate-y-0 sm:text-caption"
           >
             <BagIcon />
             {added ? "Added to bag ✓" : "Add to bag"}

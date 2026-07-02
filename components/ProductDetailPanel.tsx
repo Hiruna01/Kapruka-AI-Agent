@@ -379,7 +379,7 @@ function DetailBody({
           type="button"
           disabled={!canAdd}
           onClick={handleAdd}
-          className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-kapruka-gold py-3.5 text-body font-semibold text-on-gold shadow-soft transition-all hover:bg-kapruka-gold-hover hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+          className="bg-kap-gradient flex w-full items-center justify-center gap-2.5 rounded-2xl py-3.5 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
         >
           <svg
             viewBox="0 0 24 24"

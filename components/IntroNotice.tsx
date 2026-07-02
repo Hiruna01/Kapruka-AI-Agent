@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect } from "react";
+import BrandMark from "@/components/BrandMark";
 
 /**
  * First-visit intro modal — a partial-screen, brand-led card over a blurred
@@ -142,14 +143,7 @@ export default function IntroNotice({
                   aria-hidden
                   className="absolute -inset-3 rounded-full bg-[radial-gradient(closest-side,rgb(var(--kap-gold)/0.2),rgb(var(--kap-purple)/0.08),transparent)] blur-lg"
                 />
-                <div className="relative overflow-hidden rounded-full shadow-soft ring-1 ring-kapruka-gold/40">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-                  <img
-                    src="/kapruka-logo.png"
-                    alt="Kapruka"
-                    className="h-14 w-14 object-cover"
-                  />
-                </div>
+                <BrandMark className="relative h-14 w-14 rounded-full shadow-soft ring-1 ring-kapruka-gold/40" />
               </div>
               <h2
                 id="intro-title"
@@ -195,7 +189,7 @@ export default function IntroNotice({
               type="button"
               autoFocus
               onClick={onClose}
-              className="mt-6 w-full rounded-2xl bg-kapruka-purple py-3 text-caption font-semibold text-on-purple shadow-soft transition-colors hover:bg-kapruka-purple-hover"
+              className="bg-kap-gradient mt-6 w-full rounded-2xl py-3 text-caption font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
             >
               Start shopping
             </button>

@@ -115,7 +115,7 @@ export default function ChatPayLinkCard({ data, onEditOrder }: ChatPayLinkCardPr
             href={data.url}
             target="_blank"
             rel="noreferrer"
-            className="group flex min-h-[2.85rem] w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple-deep text-body font-semibold text-on-purple transition-colors hover:bg-kapruka-purple"
+            className="bg-kap-gradient group flex min-h-[2.85rem] w-full items-center justify-center gap-2 rounded-xl text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
           >
             Continue to payment
             <svg

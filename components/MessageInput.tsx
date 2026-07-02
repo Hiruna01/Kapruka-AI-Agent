@@ -6,24 +6,39 @@ import { useEffect, useRef, useState } from "react";
 interface MessageInputProps {
   onSend: (message: string) => void;
   isLoading: boolean;
+  /** On the welcome screen, show a row of quick-prompt chips above the composer. */
+  showSuggestions?: boolean;
 }
 
 /** Capability-teaching placeholders that cycle while the composer is idle —
  *  showcases gifting, delivery, and Sinhala/Tanglish range. First entry matches
  *  the static default so SSR and first paint stay identical. */
 const PLACEHOLDERS = [
-  "Message your concierge…",
+  "Ask for anything on Kapruka…",
   "Birthday cake for my sister in Kandy…",
   "Fresh flowers, delivered tomorrow…",
   "5000ට අඩුවෙන් තෑග්ගක්…",
   "Something thoughtful for Amma…",
 ];
 
+/** Quick example prompts shown only on the welcome screen — a fast on-ramp that
+ *  sits just above the composer (distinct from the merchandised hero tiles). */
+const QUICK_CHIPS = [
+  "Anniversary flowers",
+  "Cake for a 5-year-old",
+  "Same-day delivery to Kandy",
+  "Gift under Rs 3,000",
+];
+
 /**
  * Composer pinned to the bottom. Auto-growing textarea + a gold send button
  * that glows on hover. Enter sends, Shift+Enter inserts a newline.
  */
-export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
+export default function MessageInput({
+  onSend,
+  isLoading,
+  showSuggestions = false,
+}: MessageInputProps) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
   const [phIndex, setPhIndex] = useState(0);
@@ -82,10 +97,35 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
       className="sticky bottom-0 z-20 border-t border-kapruka-line/70 bg-kapruka-bg/85 backdrop-blur-xl"
     >
       <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 sm:px-6 sm:pb-[calc(env(safe-area-inset-bottom)+0.875rem)] sm:pt-3.5">
+        {/* Welcome-only quick prompts — a fast on-ramp above the composer. */}
+        {showSuggestions && (
+          <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto sm:flex-wrap sm:justify-center sm:overflow-visible">
+            {QUICK_CHIPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => onSend(chip)}
+                className="shrink-0 whitespace-nowrap rounded-full border border-kapruka-line bg-kapruka-card px-3.5 py-2 text-caption font-medium text-kapruka-purple shadow-soft transition-all hover:-translate-y-0.5 hover:border-kapruka-bronze/50"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        )}
         <form
           onSubmit={handleSubmit}
-          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-1.5 pl-4 shadow-lift transition-all focus-within:border-kapruka-purple/40 focus-within:ring-2 focus-within:ring-kapruka-purple/25 focus-within:shadow-card sm:p-2 sm:pl-4"
+          className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-1.5 pl-3.5 shadow-lift transition-all focus-within:border-kapruka-purple/40 focus-within:shadow-card focus-within:ring-2 focus-within:ring-kapruka-purple/25 sm:p-2 sm:pl-4"
         >
+          {/* Leading sparkle — a quiet gold flourish on the brand accent. */}
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="mb-2 h-5 w-5 shrink-0 self-end text-kapruka-bronze/85"
+            aria-hidden="true"
+          >
+            <path d="M12 2l1.9 5.6L19.5 9.5 13.9 11.4 12 17l-1.9-5.6L4.5 9.5 10.1 7.6z" />
+          </svg>
+
           <textarea
             ref={textareaRef}
             rows={1}
@@ -106,7 +146,7 @@ export default function MessageInput({ onSend, isLoading }: MessageInputProps) {
             type="submit"
             disabled={!canSend}
             aria-label="Send message"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:bg-kapruka-purple-hover hover:shadow-lift disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+            className="bg-kap-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-on-purple shadow-glow transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
           >
             {isLoading ? (
               <motion.span

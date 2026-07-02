@@ -23,12 +23,16 @@ const config: Config = {
           soft: "rgb(var(--kap-purple-soft) / <alpha-value>)", // lavender fills
         },
         "kapruka-gold": {
-          DEFAULT: "rgb(var(--kap-gold) / <alpha-value>)", // accent / CTA
+          DEFAULT: "rgb(var(--kap-gold) / <alpha-value>)", // decorative accent
           bright: "rgb(var(--kap-gold-bright) / <alpha-value>)",
           hover: "rgb(var(--kap-gold-hover) / <alpha-value>)",
           soft: "rgb(var(--kap-gold-soft) / <alpha-value>)",
         },
-        "kapruka-bg": "rgb(var(--kap-bg) / <alpha-value>)", // page background
+        "kapruka-bronze": "rgb(var(--kap-bronze) / <alpha-value>)", // antique bronze strokes
+        "kapruka-bg": {
+          DEFAULT: "rgb(var(--kap-bg) / <alpha-value>)", // warm cream page
+          deep: "rgb(var(--kap-bg-deep) / <alpha-value>)", // deeper cream (rail / stage)
+        },
         "kapruka-card": {
           DEFAULT: "rgb(var(--kap-card) / <alpha-value>)", // white cards
           muted: "rgb(var(--kap-card-muted) / <alpha-value>)",
@@ -96,10 +100,10 @@ const config: Config = {
       },
       boxShadow: {
         // Soft, neutral, low-opacity shadows. Borders do more of the visual work.
-        soft: "0 1px 2px rgb(20 19 28 / 0.035), 0 3px 8px rgb(20 19 28 / 0.035)",
-        card: "0 1px 2px rgb(20 19 28 / 0.035), 0 6px 18px rgb(20 19 28 / 0.045)",
-        lift: "0 2px 6px rgb(20 19 28 / 0.045), 0 12px 28px rgb(20 19 28 / 0.07)",
-        glow: "0 5px 14px rgb(245 166 35 / 0.18)", // restrained gold CTA glow
+        soft: "0 6px 18px -10px rgb(40 24 80 / 0.3)",
+        card: "0 4px 14px rgb(40 24 80 / 0.05)",
+        lift: "0 18px 34px -10px rgb(40 24 80 / 0.22)",
+        glow: "0 8px 18px -4px rgb(42 24 86 / 0.5)", // indigo CTA depth
       },
       maxWidth: {
         conversation: "46.875rem", // 750px — perfect reading measure for the chat canvas

@@ -63,7 +63,7 @@ export const dynamic = "force-dynamic";
  */
 
 // Sonnet 4.6: best Tanglish handling, native MCP connector support.
-const MODEL = "claude-sonnet-4-6";
+const MODEL = "claude-sonnet-5";
 const MAX_TOKENS = 16000;
 
 // A first, generic "the server is working" activity, emitted the instant the

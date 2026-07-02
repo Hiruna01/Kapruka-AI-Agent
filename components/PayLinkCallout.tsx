@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
+import BrandMark from "@/components/BrandMark";
 import type { CartLine } from "@/lib/cart";
 import type { KaprukaOrderResult, KaprukaPrice } from "@/lib/types";
 import { formatPrice } from "@/lib/types";
@@ -111,12 +112,7 @@ export default function PayLinkCallout({
             className="space-y-4"
           >
             <motion.header variants={line} className="flex items-start gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
-              <img
-                src="/kapruka-logo.png"
-                alt="Kapruka"
-                className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-kapruka-line"
-              />
+              <BrandMark className="h-10 w-10 shrink-0 rounded-xl ring-1 ring-kapruka-line" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -231,7 +227,7 @@ export default function PayLinkCallout({
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-kapruka-purple px-4 py-2.5 text-caption font-semibold text-on-purple transition-colors hover:bg-kapruka-purple-hover"
+                className="bg-kap-gradient inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2.5 text-caption font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
               >
                 Continue to payment
               </a>

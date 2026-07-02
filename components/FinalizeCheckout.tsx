@@ -80,7 +80,7 @@ export default function FinalizeCheckout({ checkout }: { checkout: ChatCheckoutS
             type="button"
             disabled={!canPlace}
             onClick={onPlaceOrder}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple-deep py-3 text-body font-semibold text-on-purple transition-all hover:bg-kapruka-purple disabled:cursor-not-allowed disabled:opacity-40"
+            className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-3 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:bg-none disabled:bg-kapruka-purple-deep disabled:opacity-40 disabled:hover:translate-y-0"
           >
             {submitting ? (
               <>

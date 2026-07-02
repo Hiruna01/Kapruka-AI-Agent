@@ -122,7 +122,7 @@ export default function CartDrawer({
                   <button
                     type="button"
                     onClick={onCheckout}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple-deep py-3.5 text-body font-semibold text-on-purple transition-all hover:bg-kapruka-purple"
+                    className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
                   >
                     Proceed to checkout
                   </button>
