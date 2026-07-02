@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AuthDialog from "@/components/auth/AuthDialog";
 import BrandMark from "@/components/BrandMark";
+import Button from "@/components/ui/Button";
 import { NAV, Glyph, PanelIcon, InfoIcon, type NavItem } from "@/components/sidebar-nav";
 import type { ChatSessionSummary } from "@/lib/chats";
 
@@ -69,12 +70,12 @@ export default function Sidebar({
         {/* Brand + collapse toggle */}
         <div className="flex items-center justify-between gap-2 px-2">
           <div className="flex items-center gap-3">
-            <BrandMark className="h-10 w-10 shrink-0 rounded-[13px] shadow-soft" />
+            <BrandMark className="h-10 w-10 shrink-0 rounded-xl shadow-soft" />
             <div className="flex flex-col leading-none">
-              <span className="font-display text-[1.15rem] font-semibold tracking-tight text-ink">
+              <span className="font-display text-subheading font-semibold tracking-tight text-ink">
                 Kapruka
               </span>
-              <span className="mt-1 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-kapruka-bronze">
+              <span className="mt-1 text-overline uppercase text-kapruka-purple/70">
                 Concierge
               </span>
             </div>
@@ -90,18 +91,16 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* New conversation — the rail's primary action. Indigo gradient (the
-            new primary CTA convention; gold is now decorative). */}
-        <button
-          type="button"
+        {/* New conversation — the rail's primary action (tier-1 solid purple). */}
+        <Button
           onClick={onNewConversation}
-          className="bg-kap-gradient mt-6 flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-caption font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
+          className="mt-6 w-full justify-start gap-2.5 px-3.5"
         >
           <Glyph>
             <path d="M12 5v14M5 12h14" />
           </Glyph>
           New conversation
-        </button>
+        </Button>
 
         {/* Nav — each item fires a real concierge capability. */}
         <nav className="mt-5 flex flex-col gap-0.5">
@@ -128,11 +127,11 @@ export default function Sidebar({
         <div className="mt-5 flex min-h-0 flex-1 flex-col">
           {enabled && user && (
             <>
-              <span className="px-3 pb-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-ink-faint">
+              <span className="px-3 pb-1.5 text-overline uppercase text-ink-faint">
                 Recent chats
               </span>
               {sessions.length === 0 ? (
-                <p className="px-3 text-[0.78rem] leading-relaxed text-muted-text">
+                <p className="px-3 text-caption leading-relaxed text-muted-text">
                   Your conversations will appear here.
                 </p>
               ) : (
@@ -180,14 +179,14 @@ export default function Sidebar({
         <div className="border-t border-kapruka-line pt-4">
           {enabled && user ? (
             <div className="flex items-center gap-3">
-              <div className="bg-kap-gradient flex h-8 w-8 items-center justify-center rounded-full text-caption font-semibold text-on-purple">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple text-caption font-semibold text-on-purple">
                 {(displayName ?? "?").charAt(0).toUpperCase()}
               </div>
               <div className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="truncate text-caption font-semibold text-ink">
                   {displayName}
                 </span>
-                <span className="text-[0.7rem] text-muted-text">Memory on</span>
+                <span className="text-micro text-muted-text">Memory on</span>
               </div>
               <button
                 type="button"
@@ -233,7 +232,7 @@ export default function Sidebar({
               </span>
               <span className="flex flex-col leading-tight">
                 <span className="text-caption font-semibold text-ink">Sign in</span>
-                <span className="text-[0.7rem] text-muted-text">
+                <span className="text-micro text-muted-text">
                   Save your chats &amp; gifts
                 </span>
               </span>

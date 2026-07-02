@@ -12,7 +12,7 @@ interface BrandMarkProps {
 }
 
 export default function BrandMark({
-  className = "h-9 w-9 rounded-[14px]",
+  className = "h-9 w-9 rounded-xl",
   alt = "Kapruka",
 }: BrandMarkProps) {
   return (

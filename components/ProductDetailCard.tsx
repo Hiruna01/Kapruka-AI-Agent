@@ -282,7 +282,7 @@ export default function ProductDetailCard({
 
           <motion.h3
             variants={piece}
-            className="mt-2 text-[1.35rem] font-semibold leading-snug tracking-tight text-ink"
+            className="mt-2 font-display text-heading leading-snug text-ink"
           >
             {detail.name}
           </motion.h3>
@@ -478,13 +478,13 @@ export default function ProductDetailCard({
                 });
                 setAdded(true);
               }}
-              className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:bg-none disabled:bg-kapruka-purple-deep disabled:opacity-40 disabled:hover:translate-y-0"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-3.5 text-body font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
             >
               <BagIcon className="h-[1.05rem] w-[1.05rem]" />
               {!canAdd
                 ? "Out of stock"
                 : added
-                  ? "Added to bag ✓"
+                  ? "Added to bag"
                   : `Add to bag · ${formatPrice(price)}`}
             </button>
           </motion.div>

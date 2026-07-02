@@ -1184,9 +1184,15 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   );
 
   const panelOpen = selectedId !== null;
+  // The adaptive mode drives the header chip AND a token-level scene change
+  // (data-mode → .kap-user-bubble warmth in globals.css).
+  const mode = detectMode(messages);
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-kapruka-bg">
+    <div
+      data-mode={mode}
+      className="flex h-[100dvh] w-full overflow-hidden bg-kapruka-bg"
+    >
       <AnimatePresence initial={false}>
         {sidebarOpen && (
           <motion.button
@@ -1231,7 +1237,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           cartCount={cartCount(cart)}
           onOpenCart={() => setCartOpen(true)}
           onOpenSidebar={() => setSidebarOpen(true)}
-          mode={detectMode(messages)}
+          mode={mode}
         />
         {restoring && (
           <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-kapruka-bg/55 backdrop-blur-[2px]">

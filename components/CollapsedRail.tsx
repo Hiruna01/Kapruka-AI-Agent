@@ -58,9 +58,9 @@ export default function CollapsedRail({
         onClick={onExpand}
         title="Open sidebar"
         aria-label="Open sidebar"
-        className="shrink-0 rounded-[13px] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30"
+        className="shrink-0 rounded-xl transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30"
       >
-        <BrandMark className="h-10 w-10 rounded-[13px] shadow-soft" />
+        <BrandMark className="h-10 w-10 rounded-xl shadow-soft" />
       </button>
 
       {/* Expand the sidebar — the same panel glyph as the sidebar's collapse
@@ -69,14 +69,14 @@ export default function CollapsedRail({
         <PanelIcon />
       </RailButton>
 
-      {/* New conversation — the primary action (indigo gradient), mirroring the
-          sidebar's full-width button. */}
+      {/* New conversation — the primary action (tier-1 solid purple), mirroring
+          the sidebar's full-width button. */}
       <button
         type="button"
         onClick={onNewConversation}
         title="New conversation"
         aria-label="New conversation"
-        className="bg-kap-gradient mt-1 flex h-11 w-11 items-center justify-center rounded-xl text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
+        className="mt-1 flex h-11 w-11 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover"
       >
         <svg
           viewBox="0 0 24 24"
@@ -121,7 +121,7 @@ export default function CollapsedRail({
         className="mt-1 transition-transform hover:scale-105"
       >
         {signedIn ? (
-          <span className="bg-kap-gradient flex h-8 w-8 items-center justify-center rounded-full text-caption font-semibold text-on-purple">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-purple text-caption font-semibold text-on-purple">
             {(displayName ?? "?").charAt(0).toUpperCase()}
           </span>
         ) : (

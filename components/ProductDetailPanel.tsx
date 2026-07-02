@@ -344,9 +344,12 @@ function DetailBody({
           </p>
         )}
 
-        {/* Delivery — neutral; real facts come from the concierge's check_delivery. */}
-        <div className="mt-5 flex items-center gap-3 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-4 py-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-kapruka-purple-soft text-kapruka-purple">
+        {/* Delivery — neutral; real facts come from the concierge's check_delivery.
+            The gold thread hairline above it is the same motif that continues
+            into the post-purchase tracking timeline. */}
+        <div aria-hidden className="kap-thread mt-5 h-px w-full opacity-70" />
+        <div className="mt-3 flex items-center gap-3 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-4 py-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-kapruka-purple-soft text-kapruka-purple">
             <svg
               viewBox="0 0 24 24"
               className="h-[1.05rem] w-[1.05rem]"
@@ -366,7 +369,7 @@ function DetailBody({
             <span className="text-caption font-semibold text-ink">
               Island-wide delivery
             </span>
-            <span className="text-[0.72rem] text-muted-text">
+            <span className="text-micro text-muted-text">
               Ask the concierge to check your city &amp; date.
             </span>
           </div>
@@ -379,7 +382,7 @@ function DetailBody({
           type="button"
           disabled={!canAdd}
           onClick={handleAdd}
-          className="bg-kap-gradient flex w-full items-center justify-center gap-2.5 rounded-2xl py-3.5 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
+          className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-kapruka-purple py-3.5 text-body font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
         >
           <svg
             viewBox="0 0 24 24"

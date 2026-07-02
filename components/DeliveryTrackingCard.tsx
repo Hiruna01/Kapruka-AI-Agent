@@ -46,7 +46,7 @@ export default function DeliveryTrackingCard({ data }: DeliveryTrackingCardProps
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, ease: easeOut }}
       aria-label={`Tracking for order ${data.orderNumber}`}
-      className="flex w-full max-w-[26rem] flex-col rounded-2xl border border-kapruka-line bg-kapruka-card p-4 shadow-soft sm:p-5"
+      className="flex w-full max-w-[24rem] flex-col rounded-2xl border border-kapruka-line bg-kapruka-card p-4 shadow-soft sm:p-5"
     >
       <motion.div variants={container} initial="hidden" animate="show" className="flex flex-col gap-4">
         {/* Header — order ref on the left, status chip on the right. */}
@@ -54,7 +54,7 @@ export default function DeliveryTrackingCard({ data }: DeliveryTrackingCardProps
           <div className="min-w-0">
             <span className="text-overline uppercase text-ink-faint">Order tracking</span>
             {data.orderNumber && (
-              <p className="mt-1 truncate font-display text-[1.05rem] font-semibold tracking-tight text-ink">
+              <p className="mt-1 truncate font-display text-body-lg font-semibold tracking-tight text-ink">
                 {data.orderNumber}
               </p>
             )}
@@ -98,7 +98,7 @@ export default function DeliveryTrackingCard({ data }: DeliveryTrackingCardProps
             {data.items.map((it, i) => (
               <li key={i} className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="grid h-6 min-w-6 place-items-center rounded-lg bg-kapruka-purple-soft px-1.5 text-[0.7rem] font-semibold text-kapruka-purple">
+                  <span className="grid h-6 min-w-6 place-items-center rounded-lg bg-kapruka-purple-soft px-1.5 text-micro font-semibold text-kapruka-purple">
                     {it.qty}
                   </span>
                   <span className="truncate text-caption text-ink">{it.name}</span>
@@ -184,10 +184,11 @@ function TimelineRow({
                 connectorFilled ? "bg-kapruka-line" : "border-l border-dashed border-kapruka-line"
               }`}
             />
-            {/* Animated fill for completed segments — grows top→bottom. */}
+            {/* Animated fill for completed segments — the gold thread, literally
+                tracing the travelled path; grows top→bottom. */}
             {connectorFilled && (
               <motion.div
-                className="absolute inset-x-0 top-0 bottom-0 bg-kapruka-purple/35"
+                className="absolute inset-x-0 top-0 bottom-0 bg-kapruka-gold"
                 initial={reduce ? { scaleY: 1 } : { scaleY: 0 }}
                 animate={{ scaleY: 1 }}
                 transition={{ duration: reduce ? 0 : 0.5, ease: easeOut, delay: reduce ? 0 : 0.1 }}
@@ -208,7 +209,7 @@ function TimelineRow({
           {step.label}
         </p>
         {step.timestamp && (
-          <p className="mt-0.5 text-[0.72rem] tabular-nums text-muted-text">{step.timestamp}</p>
+          <p className="mt-0.5 text-micro tabular-nums text-muted-text">{step.timestamp}</p>
         )}
       </div>
     </li>
@@ -229,9 +230,10 @@ function Node({ step, tone, reduce }: { step: TrackingStep; tone: StatusTone; re
   }
 
   if (step.state === "done") {
+    // A travelled node on the gold thread — pale gold fill, purple check.
     return (
       <span
-        className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-kapruka-purple/12 text-kapruka-purple"
+        className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-kapruka-gold/25 text-kapruka-purple"
         aria-hidden="true"
       >
         <CheckIcon className="h-3 w-3" />
@@ -269,7 +271,7 @@ function StatusChip({
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.68rem] font-semibold ${tone.chipBg} ${tone.chipText}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-micro font-semibold ${tone.chipBg} ${tone.chipText}`}
     >
       {pulse && !reduce ? (
         <motion.span
@@ -287,7 +289,7 @@ function StatusChip({
 
 function FlagChip({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-kapruka-line bg-kapruka-card px-2.5 py-1 text-[0.7rem] font-medium text-muted-text">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-kapruka-line bg-kapruka-card px-2.5 py-1 text-micro font-medium text-muted-text">
       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
       {label}
     </span>
@@ -336,7 +338,8 @@ function statusTone(data: TrackingView): StatusTone {
       ringBg: "bg-emerald-400/30",
     };
   }
-  // In progress — on-brand purple (gold is reserved for transactional CTAs).
+  // In progress — on-brand purple for the live node/chip; the travelled
+  // connectors carry the gold thread.
   return {
     live: true,
     icon: "check",

@@ -103,7 +103,7 @@ export default function ChatPayLinkCard({ data, onEditOrder }: ChatPayLinkCardPr
           )}
           <div className="mt-0.5 flex items-baseline justify-between">
             <span className="text-caption font-semibold text-ink">Total</span>
-            <span className="text-[1.3rem] font-bold tabular-nums leading-none text-ink">
+            <span className="text-price tabular-nums text-ink">
               {formatPrice({ amount: data.grandTotal, currency })}
             </span>
           </div>
@@ -115,7 +115,7 @@ export default function ChatPayLinkCard({ data, onEditOrder }: ChatPayLinkCardPr
             href={data.url}
             target="_blank"
             rel="noreferrer"
-            className="bg-kap-gradient group flex min-h-[2.85rem] w-full items-center justify-center gap-2 rounded-xl text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
+            className="group flex min-h-[2.85rem] w-full items-center justify-center gap-2 rounded-xl bg-kapruka-gold text-body font-semibold text-on-gold shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-gold-hover"
           >
             Continue to payment
             <svg

@@ -116,13 +116,13 @@ export default function CartDrawer({
                       {subtotal ? formatPrice(subtotal) : "—"}
                     </span>
                   </div>
-                  <p className="text-[0.72rem] text-ink-faint">
+                  <p className="text-micro text-ink-faint">
                     Delivery confirmed at checkout.
                   </p>
                   <button
                     type="button"
                     onClick={onCheckout}
-                    className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-3.5 text-body font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover"
                   >
                     Proceed to checkout
                   </button>

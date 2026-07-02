@@ -202,7 +202,7 @@ export default function AuthDialog({ open, onClose }: AuthDialogProps) {
                 <button
                   type="submit"
                   disabled={busy !== null}
-                  className="bg-kap-gradient mt-1 flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-caption font-bold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0"
+                  className="mt-1 flex w-full items-center justify-center rounded-xl bg-kapruka-purple px-4 py-2.5 text-caption font-bold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:opacity-60 disabled:hover:translate-y-0"
                 >
                   {busy === "form"
                     ? "Just a moment…"

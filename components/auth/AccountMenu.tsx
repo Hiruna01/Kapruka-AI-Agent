@@ -72,7 +72,7 @@ export default function AccountMenu() {
         onClick={() => setMenuOpen((o) => !o)}
         title={user.email ?? undefined}
         aria-label="Account menu"
-        className="bg-kap-gradient flex h-9 w-9 items-center justify-center rounded-full text-caption font-semibold text-on-purple shadow-soft transition-transform hover:scale-105"
+        className="flex h-9 w-9 items-center justify-center rounded-full bg-kapruka-purple text-caption font-semibold text-on-purple shadow-soft transition-transform hover:scale-105"
       >
         {initial}
       </button>

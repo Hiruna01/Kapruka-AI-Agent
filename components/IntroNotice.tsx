@@ -189,7 +189,7 @@ export default function IntroNotice({
               type="button"
               autoFocus
               onClick={onClose}
-              className="bg-kap-gradient mt-6 w-full rounded-2xl py-3 text-caption font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5"
+              className="mt-6 w-full rounded-xl bg-kapruka-purple py-3 text-caption font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover"
             >
               Start shopping
             </button>

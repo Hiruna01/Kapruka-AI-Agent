@@ -1,20 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader, Hanken_Grotesk } from "next/font/google";
+import { Fraunces, Hanken_Grotesk } from "next/font/google";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import "./globals.css";
 
-// Display: a warm literary serif with a true italic — used for hero titles and
-// panel headers (opt in per element with `font-display`). The italic axis backs
-// the welcome subtitle.
-const display = Newsreader({
+// Display: Fraunces — a characterful serif with an optical-size axis. Sanctioned
+// in exactly three places (welcome greeting, product names in detail views,
+// section moments); opt in per element with `font-display`. Never in buttons,
+// chips, or the sidebar.
+const display = Fraunces({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   style: ["normal", "italic"],
   variable: "--font-display",
   display: "swap",
-  // Newsreader's optical-size axis prevents Next from computing fallback
-  // metrics ("Failed to find font override values") — opt out of the adjusted
-  // fallback to silence the warning; `display:swap` still avoids invisible text.
+  // Fraunces' optical-size axis prevents Next from computing fallback metrics
+  // ("Failed to find font override values") — opt out of the adjusted fallback
+  // to silence the warning; `display:swap` still avoids invisible text.
   adjustFontFallback: false,
 });
 
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F4F1E9",
+  themeColor: "#FAF8F5",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,

@@ -19,6 +19,7 @@ import { trackingFromResult, type TrackingView } from "@/lib/tracking";
 import type { CartLineInput } from "@/lib/cart";
 import Markdown from "@/components/Markdown";
 import BrandMark from "@/components/BrandMark";
+import SectionRule from "@/components/ui/SectionRule";
 import ProductCarousel from "@/components/ProductCarousel";
 import ProductDetailCard from "@/components/ProductDetailCard";
 import DeliveryTrackingCard from "@/components/DeliveryTrackingCard";
@@ -290,8 +291,10 @@ function MessageRow({
         >
           {isUser
             ? hasText && (
-                // User voice — a strong, high-contrast indigo anchor on the right.
-                <div className="bg-kap-gradient rounded-3xl rounded-br-lg px-4 py-2.5 text-[0.95rem] text-on-purple shadow-soft sm:text-body">
+                // User voice — a strong, high-contrast brand-purple anchor on
+                // the right. Solid fill: speech never shares a button treatment.
+                // .kap-user-bubble warms one step while in gifting mode.
+                <div className="kap-user-bubble rounded-3xl rounded-br-lg px-4 py-2.5 text-body text-on-purple shadow-soft">
                   <p className="whitespace-pre-wrap leading-relaxed">
                     {displayText}
                   </p>
@@ -354,10 +357,15 @@ function MessageRow({
         >
           {block.kind === "carousel" ? (
             <>
-              <div className="mb-1.5 flex items-baseline justify-between gap-3 sm:mb-2.5">
-                <h3 className="font-display text-[1.05rem] font-semibold text-ink sm:text-subheading">
+              {/* Shelf header — the hairline rule ends in a short gold tick:
+                  the thread touching the commerce moment. */}
+              <div className="mb-1.5 flex items-center gap-3 sm:mb-2.5">
+                <h3 className="shrink-0 font-display text-body-lg font-semibold text-ink sm:text-subheading">
                   Handpicked for you
                 </h3>
+                <span aria-hidden className="relative h-px min-w-8 flex-1 bg-kapruka-line">
+                  <span className="absolute right-0 top-1/2 h-[2px] w-6 -translate-y-1/2 rounded-full bg-kapruka-gold" />
+                </span>
                 <span className="shrink-0 text-caption text-ink-faint">
                   {block.products.length}{" "}
                   {block.products.length === 1 ? "result" : "results"}
@@ -406,22 +414,21 @@ function MessageRow({
 }
 
 /**
- * One assistant prose block (intro or recommendation), bubble-less on the canvas.
- * Owns its own ChatGPT-style typewriter so the intro and the recommendation can
- * type independently — the intro freezes when the carousel lands, the body then
- * types in below it.
+ * One assistant prose block (intro or recommendation), set DIRECTLY on the
+ * canvas — no bubble. Only the customer's voice gets a bubble; the concierge's
+ * prose is the room itself, which lets product cards read as furniture rather
+ * than attachments. Owns its own ChatGPT-style typewriter so the intro and the
+ * recommendation can type independently — the intro freezes when the carousel
+ * lands, the body then types in below it.
  */
 function AssistantText({ text, streaming }: { text: string; streaming: boolean }) {
   const typed = useTypewriter(text, streaming);
   return (
-    // White bubble that hugs its content and grows with the streamed text
-    // (the typewriter paces the reveal, so the bubble expands smoothly). Tail on
-    // the bottom-left, toward the avatar — mirrors the user's purple bubble.
     <motion.div
-      initial={{ opacity: 0, y: 6, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: easeOut }}
-      className="w-fit max-w-full rounded-3xl rounded-bl-lg border border-kapruka-line bg-kapruka-card px-4 py-2.5 text-[0.95rem] leading-relaxed text-ink shadow-soft sm:px-[1.1rem] sm:py-3 sm:text-base"
+      className="w-fit max-w-full py-0.5 text-body leading-relaxed text-ink sm:text-body-lg"
     >
       <Markdown>{typed}</Markdown>
     </motion.div>
@@ -501,11 +508,11 @@ function ToolBlock({
   return (
     <div className="rounded-xl border border-kapruka-line bg-kapruka-bg p-2.5">
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[0.72rem] font-semibold text-kapruka-purple">
+        <span className="font-mono text-micro font-semibold text-kapruka-purple">
           {name}
         </span>
         {isError && (
-          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide text-red-600">
+          <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-overline uppercase text-red-600">
             error
           </span>
         )}
@@ -519,10 +526,10 @@ function ToolBlock({
 function IOSection({ label, value }: { label: string; value: unknown }) {
   return (
     <div className="mt-1.5">
-      <div className="text-[0.62rem] font-semibold uppercase tracking-wide text-ink-faint">
+      <div className="text-overline uppercase text-ink-faint">
         {label}
       </div>
-      <pre className="scroll-soft mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-kapruka-card p-2 font-mono text-[0.7rem] leading-relaxed text-muted-text">
+      <pre className="scroll-soft mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-kapruka-card p-2 font-mono text-micro leading-relaxed text-muted-text">
         {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
       </pre>
     </div>
@@ -563,37 +570,14 @@ function ErrorBanner({ message }: { message: string }) {
   );
 }
 
-/** A category tint — soft fill + solid accent for a tile's icon medallion.
- *  Solid drives the icon colour, the hover-fill, and the hover hairline. */
-interface Tint {
-  soft: string; // medallion background (idle)
-  solid: string; // medallion icon colour (idle) + hover fill / border
-}
-
-const TINT_GIFT: Tint = {
-  soft: "bg-[rgb(var(--kap-tint-gift-soft))]",
-  solid: "text-[rgb(var(--kap-tint-gift))]",
-};
-const TINT_CAKE: Tint = {
-  soft: "bg-[rgb(var(--kap-tint-cake-soft))]",
-  solid: "text-[rgb(var(--kap-tint-cake))]",
-};
-const TINT_FLOWER: Tint = {
-  soft: "bg-[rgb(var(--kap-tint-flower-soft))]",
-  solid: "text-[rgb(var(--kap-tint-flower))]",
-};
-const TINT_YOU: Tint = {
-  soft: "bg-[rgb(var(--kap-tint-you-soft))]",
-  solid: "text-[rgb(var(--kap-tint-you))]",
-};
-
-/** A merchandised entry point — an intent, an icon, and the prompt it fires. */
+/** A merchandised entry point — an intent, an icon, and the prompt it fires.
+ *  Category identity comes from the icon; every medallion is the same lavender
+ *  (one brand hue, not a pastel rainbow). */
 interface Suggestion {
   eyebrow: string;
   text: string;
   prompt: string;
   Icon: (props: { className?: string }) => JSX.Element;
-  tint: Tint;
 }
 
 /** Curated entry points. The last tile is memory-aware: a reorder shortcut for
@@ -606,21 +590,18 @@ function buildSuggestions(signedIn: boolean): Suggestion[] {
       text: "Find a gift for someone special",
       prompt: "Help me find a gift for someone special",
       Icon: GiftIcon,
-      tint: TINT_GIFT,
     },
     {
       eyebrow: "Cakes",
       text: "A birthday cake under Rs 5,000",
       prompt: "Show me birthday cakes under Rs 5,000",
       Icon: CakeIcon,
-      tint: TINT_CAKE,
     },
     {
       eyebrow: "Flowers",
       text: "Fresh flowers, delivered in Colombo",
       prompt: "Fresh flowers delivered in Colombo",
       Icon: FlowerIcon,
-      tint: TINT_FLOWER,
     },
     signedIn
       ? {
@@ -628,14 +609,12 @@ function buildSuggestions(signedIn: boolean): Suggestion[] {
           text: "Reorder from your history",
           prompt: "Show me my recent orders so I can reorder",
           Icon: HistoryIcon,
-          tint: TINT_YOU,
         }
       : {
           eyebrow: "Just for you",
           text: "Treat yourself today",
           prompt: "I want to treat myself — show me something nice",
           Icon: SparkleIcon,
-          tint: TINT_YOU,
         },
   ];
 }
@@ -701,8 +680,9 @@ function CyclingGreeting({ name }: { name: string | null }) {
   return (
     // Only the greeting WORD cycles + tilts; the name is a static sibling that
     // never re-animates (popLayout always keeps one word in flow, so the name
-    // stays anchored to it).
-    <span className="relative inline-flex items-baseline justify-center">
+    // stays anchored to it). aria-live="off" so screen readers aren't pinged
+    // every cycle.
+    <span aria-live="off" className="relative inline-flex items-baseline justify-center">
       <span className="relative inline-block">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
@@ -753,28 +733,24 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center py-7 text-center sm:py-14">
-      {/* Brand orb — the gold glyph on a breathing indigo orb, wrapped in a
-          softly pulsing gold/indigo halo and haloed by twinkling gold sparkles. */}
+      {/* Brand crest — the logo on a quiet breathe (the hero's ONE ambient
+          motion), ringed by a hairline of gold. No halo, no sparkles: the
+          restraint is the premium move. */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 8 }}
+        initial={{ opacity: 0, scale: 0.92, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.6, ease: easeOut }}
-        className="relative flex h-[7.5rem] w-[7.5rem] items-center justify-center sm:h-32 sm:w-32"
+        className="relative flex items-center justify-center"
       >
-        <div
-          aria-hidden
-          className="kp-halo absolute inset-0 rounded-full bg-[radial-gradient(circle,rgb(var(--kap-gold)/0.4),rgb(var(--kap-purple-hover)/0.18)_55%,transparent_70%)] blur-[6px]"
-        />
-        <LogoSparkles />
-        <BrandMark className="kp-breathe relative h-[5.4rem] w-[5.4rem] rounded-full shadow-lift ring-1 ring-kapruka-gold/40 sm:h-[5.6rem] sm:w-[5.6rem]" />
+        <BrandMark className="kp-breathe h-[5.4rem] w-[5.4rem] rounded-full shadow-lift ring-1 ring-kapruka-gold/50 sm:h-[5.6rem] sm:w-[5.6rem]" />
       </motion.div>
 
-      {/* Eyebrow — the brand name, bronze, spaced */}
+      {/* Eyebrow — the brand name, quiet purple, spaced */}
       <motion.span
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
-        className="mt-4 text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-kapruka-bronze"
+        className="mt-5 text-overline uppercase tracking-[0.22em] text-kapruka-purple/70"
       >
         Kapruka Concierge
       </motion.span>
@@ -783,37 +759,23 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.12, ease: easeOut }}
-        className="mt-3 flex min-h-[1.3em] items-center justify-center font-display text-[1.9rem] font-medium leading-[1.15] tracking-tight text-ink sm:text-[2.6rem]"
+        className="mt-3 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink"
       >
         <CyclingGreeting name={firstName} />
       </motion.h2>
 
-      {/* The question — Newsreader italic with a slow gold→indigo shimmer. */}
+      {/* The question — plain serif ink; the words carry it, not an effect. */}
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.18, ease: easeOut }}
-        className="mt-3 max-w-[22rem] text-balance sm:max-w-md"
+        className="mt-3 max-w-[22rem] text-balance font-display text-subheading text-ink/85 sm:max-w-md sm:text-heading sm:font-medium"
       >
-        <span
-          className="kp-shimmer bg-clip-text font-display text-[1.3rem] italic leading-relaxed text-transparent sm:text-[1.55rem]"
-          style={{
-            backgroundImage:
-              "linear-gradient(90deg, rgb(var(--kap-bronze)), rgb(var(--kap-purple-hover)), rgb(var(--kap-bronze)))",
-          }}
-        >
-          {question}
-        </span>
+        {question}
       </motion.p>
 
-      {/* Slim gold flourish — the first whisper of the brand accent */}
-      <motion.div
-        aria-hidden
-        initial={{ opacity: 0, scaleX: 0.4 }}
-        animate={{ opacity: 1, scaleX: 1 }}
-        transition={{ duration: 0.6, delay: 0.24, ease: easeOut }}
-        className="mt-4 h-px w-16 bg-gradient-to-r from-transparent via-kapruka-gold/70 to-transparent"
-      />
+      {/* The gold thread's first appearance — draws itself once, on arrival. */}
+      <SectionRule className="mt-5 h-px w-20" delay={0.3} />
 
       <motion.p
         initial={{ opacity: 0, y: 10 }}
@@ -834,18 +796,16 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.34 + i * 0.07, ease: easeOut }}
-            className="group relative flex items-center gap-4 rounded-2xl border border-kapruka-bronze/20 bg-kapruka-card p-4 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-bronze/45 hover:shadow-lift"
+            className="group relative flex items-center gap-4 rounded-2xl border border-kapruka-line bg-kapruka-card p-4 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-purple/30 hover:shadow-lift"
           >
-            <span
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-300 ${s.tint.soft} ${s.tint.solid}`}
-            >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple-soft text-kapruka-purple transition-colors duration-300">
               <s.Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-overline uppercase text-kapruka-bronze">
+              <span className="block text-overline uppercase text-kapruka-purple/70">
                 {s.eyebrow}
               </span>
-              <span className="mt-0.5 block text-[0.95rem] leading-snug text-ink sm:text-body">
+              <span className="mt-0.5 block text-body leading-snug text-ink">
                 {s.text}
               </span>
             </span>
@@ -862,73 +822,20 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-caption text-muted-text"
       >
         <span className="inline-flex items-center gap-1.5">
-          <TruckIcon className="h-3.5 w-3.5 text-kapruka-bronze" />
+          <TruckIcon className="h-3.5 w-3.5 text-kapruka-purple/60" />
           Island-wide delivery
         </span>
         <span aria-hidden className="h-1 w-1 rounded-full bg-kapruka-line" />
         <span className="inline-flex items-center gap-1.5">
-          <TagIcon className="h-3.5 w-3.5 text-kapruka-bronze" />
+          <TagIcon className="h-3.5 w-3.5 text-kapruka-purple/60" />
           Real Kapruka catalogue
         </span>
         <span aria-hidden className="h-1 w-1 rounded-full bg-kapruka-line" />
         <span className="inline-flex items-center gap-1.5">
-          <ShieldIcon className="h-3.5 w-3.5 text-kapruka-bronze" />
+          <ShieldIcon className="h-3.5 w-3.5 text-kapruka-purple/60" />
           Secure checkout
         </span>
       </motion.div>
-    </div>
-  );
-}
-
-/** Gold sparkles that twinkle around the welcome-hero logo. Each fades + scales
- *  + rotates on its own loop; honours reduced motion (renders faint + still). */
-const SPARKLES = [
-  { style: { top: "-16%", left: "4%" }, size: 26, delay: 0, dur: 2.6 },
-  { style: { top: "-8%", right: "-6%" }, size: 18, delay: 0.7, dur: 2.1 },
-  { style: { top: "32%", right: "-20%" }, size: 30, delay: 1.2, dur: 2.8 },
-  { style: { bottom: "-6%", right: "6%" }, size: 19, delay: 0.4, dur: 2.3 },
-  { style: { bottom: "-20%", left: "12%" }, size: 24, delay: 1.5, dur: 2.5 },
-  { style: { top: "38%", left: "-20%" }, size: 21, delay: 0.95, dur: 2.4 },
-] as const;
-
-function LogoSparkles() {
-  const reduce = useReducedMotion();
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
-      {SPARKLES.map((s, i) => (
-        <motion.span
-          key={i}
-          className="absolute block text-kapruka-gold"
-          style={s.style}
-          initial={reduce ? { opacity: 0.5 } : { opacity: 0, scale: 0.3 }}
-          animate={
-            reduce
-              ? { opacity: 0.5 }
-              : { opacity: [0, 1, 0], scale: [0.3, 1, 0.3], rotate: [0, 90] }
-          }
-          transition={
-            reduce
-              ? undefined
-              : {
-                  duration: s.dur,
-                  delay: s.delay,
-                  repeat: Infinity,
-                  repeatDelay: 0.5,
-                  ease: "easeInOut",
-                }
-          }
-        >
-          <svg
-            width={s.size}
-            height={s.size}
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M12 0c.6 5.6 2.4 7.4 8 8-5.6.6-7.4 2.4-8 8-.6-5.6-2.4-7.4-8-8 5.6-.6 7.4-2.4 8-8z" />
-          </svg>
-        </motion.span>
-      ))}
     </div>
   );
 }
@@ -937,7 +844,7 @@ const ICON_BASE = {
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
-  strokeWidth: 1.6,
+  strokeWidth: 1.7,
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
   "aria-hidden": true,

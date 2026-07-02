@@ -40,12 +40,12 @@ export default function ChatHeader({
           onClick={onOpenSidebar}
           title="Open menu"
           aria-label="Open menu"
-          className="block shrink-0 rounded-[10px] transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 lg:hidden"
+          className="block shrink-0 rounded-lg transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 lg:hidden"
         >
-          <BrandMark className="h-8 w-8 rounded-[10px] shadow-soft" />
+          <BrandMark className="h-8 w-8 rounded-lg shadow-soft" />
         </button>
         {/* Title — only on mobile (the sidebar carries the brand on desktop). */}
-        <span className="truncate whitespace-nowrap font-display text-[0.92rem] font-semibold tracking-tight text-ink lg:hidden">
+        <span className="truncate whitespace-nowrap font-display text-body font-semibold tracking-tight text-ink lg:hidden">
           Concierge
         </span>
 
@@ -61,7 +61,7 @@ export default function ChatHeader({
           onClick={onOpenCart}
           title="Your cart"
           aria-label={`Your cart${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
-          className="relative inline-flex h-[42px] shrink-0 items-center gap-2 rounded-[13px] border border-kapruka-line bg-kapruka-card px-3 text-[0.8rem] font-semibold text-kapruka-purple shadow-soft transition-transform hover:-translate-y-px sm:px-4"
+          className="relative inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-kapruka-line bg-kapruka-card px-3 text-caption font-semibold text-kapruka-purple shadow-soft transition-all hover:-translate-y-px hover:border-kapruka-purple/30 sm:px-4"
         >
           <svg
             viewBox="0 0 24 24"
@@ -83,7 +83,7 @@ export default function ChatHeader({
               initial={{ scale: 0.4 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", stiffness: 520, damping: 16 }}
-              className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-kapruka-gold px-1.5 text-[0.68rem] font-bold text-on-gold"
+              className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-kapruka-gold px-1.5 text-micro font-bold text-on-gold"
             >
               {cartCount > 99 ? "99+" : cartCount}
             </motion.span>
@@ -97,21 +97,31 @@ export default function ChatHeader({
 }
 
 /**
- * Live indicator of the concierge's adaptive mode. Gifting is accented (the mode
- * switch is a moment worth noticing); self-shopping is quiet and neutral. The
- * label cross-fades when the mode flips — motion motivated by a real state
- * change, not decoration.
+ * Live indicator of the concierge's adaptive mode. Gifting is a small scene
+ * change (the mode switch is a moment worth noticing): the label turns serif
+ * italic and a gold thread draws itself under the chip; self-shopping is quiet
+ * and neutral. The label cross-fades when the mode flips — motion motivated by
+ * a real state change, not decoration.
  */
 function ModeChip({ mode }: { mode: ConciergeMode }) {
   const gifting = mode === "gifting";
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.72rem] font-semibold transition-colors ${
+      className={`relative inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-micro font-semibold transition-colors ${
         gifting
           ? "border-transparent bg-kapruka-purple-soft text-kapruka-purple"
           : "border-kapruka-line bg-kapruka-card text-muted-text"
       }`}
     >
+      {gifting && (
+        <motion.span
+          aria-hidden
+          initial={{ scaleX: 0, opacity: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="kap-thread absolute inset-x-2 -bottom-1 h-[2px] rounded-full"
+        />
+      )}
       <svg
         viewBox="0 0 24 24"
         className="h-[0.85rem] w-[0.85rem] shrink-0"
@@ -141,7 +151,9 @@ function ModeChip({ mode }: { mode: ConciergeMode }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="block whitespace-nowrap"
+            className={`block whitespace-nowrap ${
+              gifting ? "font-display text-caption italic leading-none" : ""
+            }`}
           >
             {gifting ? "Gifting" : "Self-shopping"}
           </motion.span>

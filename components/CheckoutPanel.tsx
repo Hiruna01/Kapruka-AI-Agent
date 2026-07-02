@@ -385,7 +385,7 @@ export default function CheckoutPanel({
                   )}
 
                   {!canSubmit && missing.length > 0 && !orderError && (
-                    <p className="text-[0.72rem] text-muted-text">
+                    <p className="text-micro text-muted-text">
                       Still needed: {missing.join(", ")}.
                     </p>
                   )}
@@ -394,7 +394,7 @@ export default function CheckoutPanel({
                     type="button"
                     disabled={!canSubmit}
                     onClick={onSubmit}
-                    className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-body font-semibold text-on-purple shadow-glow transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:bg-none disabled:bg-kapruka-purple-deep disabled:opacity-40 disabled:hover:translate-y-0"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-gold py-3.5 text-body font-semibold text-on-gold shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-gold-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
                   >
                     {submitting ? (
                       <>
@@ -404,7 +404,7 @@ export default function CheckoutPanel({
                       "Create pay link"
                     )}
                   </button>
-                  <p className="text-center text-[0.7rem] text-ink-faint">
+                  <p className="text-center text-micro text-ink-faint">
                     Test mode — a pay link is generated; no payment is taken.
                   </p>
                 </div>

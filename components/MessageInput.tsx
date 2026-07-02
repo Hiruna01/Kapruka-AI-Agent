@@ -105,7 +105,7 @@ export default function MessageInput({
                 key={chip}
                 type="button"
                 onClick={() => onSend(chip)}
-                className="shrink-0 whitespace-nowrap rounded-full border border-kapruka-line bg-kapruka-card px-3.5 py-2 text-caption font-medium text-kapruka-purple shadow-soft transition-all hover:-translate-y-0.5 hover:border-kapruka-bronze/50"
+                className="shrink-0 whitespace-nowrap rounded-full border border-kapruka-line bg-kapruka-card px-3.5 py-2 text-caption font-medium text-kapruka-purple shadow-soft transition-all hover:-translate-y-0.5 hover:border-kapruka-purple/30"
               >
                 {chip}
               </button>
@@ -116,16 +116,6 @@ export default function MessageInput({
           onSubmit={handleSubmit}
           className="flex items-end gap-2 rounded-3xl border border-kapruka-line bg-kapruka-card p-1.5 pl-3.5 shadow-lift transition-all focus-within:border-kapruka-purple/40 focus-within:shadow-card focus-within:ring-2 focus-within:ring-kapruka-purple/25 sm:p-2 sm:pl-4"
         >
-          {/* Leading sparkle — a quiet gold flourish on the brand accent. */}
-          <svg
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            className="mb-2 h-5 w-5 shrink-0 self-end text-kapruka-bronze/85"
-            aria-hidden="true"
-          >
-            <path d="M12 2l1.9 5.6L19.5 9.5 13.9 11.4 12 17l-1.9-5.6L4.5 9.5 10.1 7.6z" />
-          </svg>
-
           <textarea
             ref={textareaRef}
             rows={1}
@@ -139,14 +129,14 @@ export default function MessageInput({
             onBlur={() => setFocused(false)}
             placeholder={PLACEHOLDERS[phIndex]}
             aria-label="Message your concierge"
-            className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-[0.98rem] leading-relaxed text-ink outline-none placeholder:text-ink-faint sm:max-h-40 sm:text-body"
+            className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-body-lg leading-relaxed text-ink outline-none placeholder:text-ink-faint sm:max-h-40 sm:text-body"
           />
 
           <button
             type="submit"
             disabled={!canSend}
             aria-label="Send message"
-            className="bg-kap-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-on-purple shadow-glow transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
           >
             {isLoading ? (
               <motion.span
@@ -171,8 +161,9 @@ export default function MessageInput({
           </button>
         </form>
 
-        <p className="mt-2 text-center text-[10px] leading-tight text-ink-faint sm:text-[11px]">
-          Concierge can make mistakes. Verify important details before ordering.
+        <p className="mt-2 text-center text-[11px] leading-tight text-ink-faint">
+          Prices and stock come live from Kapruka. Orders are test-mode during
+          the challenge.
         </p>
       </div>
     </motion.div>

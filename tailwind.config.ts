@@ -23,12 +23,10 @@ const config: Config = {
           soft: "rgb(var(--kap-purple-soft) / <alpha-value>)", // lavender fills
         },
         "kapruka-gold": {
-          DEFAULT: "rgb(var(--kap-gold) / <alpha-value>)", // decorative accent
-          bright: "rgb(var(--kap-gold-bright) / <alpha-value>)",
+          DEFAULT: "rgb(var(--kap-gold) / <alpha-value>)", // thread + pay CTA
           hover: "rgb(var(--kap-gold-hover) / <alpha-value>)",
           soft: "rgb(var(--kap-gold-soft) / <alpha-value>)",
         },
-        "kapruka-bronze": "rgb(var(--kap-bronze) / <alpha-value>)", // antique bronze strokes
         "kapruka-bg": {
           DEFAULT: "rgb(var(--kap-bg) / <alpha-value>)", // warm cream page
           deep: "rgb(var(--kap-bg-deep) / <alpha-value>)", // deeper cream (rail / stage)
@@ -70,8 +68,8 @@ const config: Config = {
       fontSize: {
         // Intentional type ladder — headings tighten tracking, body breathes.
         display: [
-          "clamp(2.25rem, 4.5vw, 3.25rem)",
-          { lineHeight: "1.05", letterSpacing: "-0.025em", fontWeight: "600" },
+          "clamp(1.9rem, 4vw, 2.6rem)",
+          { lineHeight: "1.15", letterSpacing: "-0.02em", fontWeight: "500" },
         ],
         title: [
           "1.75rem",
@@ -88,22 +86,28 @@ const config: Config = {
         "body-lg": ["1.0625rem", { lineHeight: "1.65" }],
         body: ["0.9375rem", { lineHeight: "1.6" }],
         caption: ["0.8125rem", { lineHeight: "1.45" }],
+        micro: ["0.71rem", { lineHeight: "1.3" }], // badges, footnotes, chips
         overline: [
           "0.6875rem",
           { lineHeight: "1", letterSpacing: "0.16em", fontWeight: "600" },
         ],
+        price: [
+          "1.375rem",
+          { lineHeight: "1", letterSpacing: "-0.02em", fontWeight: "700" },
+        ],
       },
       borderRadius: {
-        xl: "1rem",
-        "2xl": "1.25rem",
-        "3xl": "1.75rem",
+        // Three radii, by surface class: controls (xl) · cards (2xl) ·
+        // sheets/modals/drawers/composer (3xl). Plus rounded-full for pills.
+        xl: "0.75rem",
+        "2xl": "1rem",
+        "3xl": "1.5rem",
       },
       boxShadow: {
         // Soft, neutral, low-opacity shadows. Borders do more of the visual work.
         soft: "0 6px 18px -10px rgb(40 24 80 / 0.3)",
         card: "0 4px 14px rgb(40 24 80 / 0.05)",
         lift: "0 18px 34px -10px rgb(40 24 80 / 0.22)",
-        glow: "0 8px 18px -4px rgb(42 24 86 / 0.5)", // indigo CTA depth
       },
       maxWidth: {
         conversation: "46.875rem", // 750px — perfect reading measure for the chat canvas

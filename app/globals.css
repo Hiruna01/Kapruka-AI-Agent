@@ -16,53 +16,37 @@
  *  near-neutral text and hairlines, and soft low-opacity neutral shadows.
  */
 :root {
-  /* Purple — primary brand. Now carries CTAs too, mostly as an indigo gradient
-     (see --kap-grad-* below). Deep indigo end-stops give buttons their depth. */
-  --kap-purple: 74 47 143; /* #4A2F8F brand indigo (gradient top) */
-  --kap-purple-deep: 42 24 86; /* #2A1856 deepest indigo (gradient bottom / pressed) */
-  --kap-purple-hover: 90 58 166; /* #5A3AA6 lifted / hover */
-  --kap-purple-soft: 236 232 251; /* #ECE8FB lavender tint — selected fills only */
+  /* Purple — THE brand color, sampled from the Kapruka logo (deep violet, not
+     indigo). Carries every interactive control: buttons, links, selection,
+     the user bubble. Solid fills only — no gradients. */
+  --kap-purple: 66 42 112; /* #422A70 logo dark purple — primary */
+  --kap-purple-deep: 44 27 77; /* #2C1B4D pressed / text-on-gold */
+  --kap-purple-hover: 84 56 138; /* #54388A lifted / hover */
+  --kap-purple-soft: 237 232 247; /* #EDE8F7 lavender tint — selected fills, medallions */
 
-  /* Indigo CTA gradient — the new primary button fill (replaces flat charcoal).
-     Use via `bg-kap-gradient` / `bg-kap-gradient-orb` utilities. */
-  --kap-grad-top: 74 47 143; /* #4A2F8F */
-  --kap-grad-bottom: 42 24 86; /* #2A1856 */
-  --kap-orb-top: 90 58 166; /* #5A3AA6 orb radial highlight */
+  /* Gold — sampled from the logo smile. ONE gold, two jobs: the "gold thread"
+     (hairline accents that trace the wish→doorstep path) and the transactional
+     pay CTA (Place Order / Continue to payment). Nowhere else. Never body text
+     on light surfaces — fills behind deep-purple text, or ≥2px strokes only. */
+  --kap-gold: 253 213 60; /* #FDD53C logo gold */
+  --kap-gold-hover: 240 196 33; /* #F0C421 */
+  --kap-gold-soft: 251 244 214; /* #FBF4D6 pale tinted fill */
+  --kap-on-gold: 44 27 77; /* #2C1B4D deep purple text on gold */
 
-  /* Gold — DECORATIVE accent only (logo, cart badge, sparkles, hairlines).
-     Bright canary for fills, antique bronze for fine strokes / overlines. */
-  --kap-gold: 255 206 10; /* #FFCE0A bright canary gold — decorative fills */
-  --kap-gold-bright: 255 206 10; /* #FFCE0A (alias) */
-  --kap-gold-hover: 235 188 8; /* #EBBC08 */
-  --kap-gold-soft: 244 239 221; /* #F4EFDD warm tinted fill (price pill, etc.) */
-  --kap-bronze: 181 138 60; /* #B58A3C antique bronze — fine strokes, overlines */
-  --kap-on-gold: 42 24 86; /* #2A1856 deep indigo text on gold */
-
-  /* Surfaces — warm cream page with crisp near-white cards. Hospitable, tactile. */
-  --kap-bg: 244 241 233; /* #F4F1E9 warm cream page */
-  --kap-bg-deep: 231 226 214; /* #E7E2D6 deeper cream (rail / stage edge) */
+  /* Surfaces — barely-warm ivory page; depth comes from a purple-tinted deep
+     neutral (rail / stage), so even the neutrals whisper the brand. */
+  --kap-bg: 250 248 245; /* #FAF8F5 barely-warm ivory page */
+  --kap-bg-deep: 241 239 246; /* #F1EFF6 purple-tinted stage (rail edge) */
   --kap-card: 255 255 255; /* #FFFFFF cards / panels */
-  --kap-card-muted: 249 246 240; /* #F9F6F0 subtle warm fills */
-  --kap-line: 232 228 218; /* warm hairline (~rgba(58,37,112,.08) over cream) */
+  --kap-card-muted: 247 245 242; /* #F7F5F2 subtle warm fills */
+  --kap-line: 231 228 237; /* #E7E4ED purple-tinted hairline */
 
-  /* Text — deep indigo-ink + muted mauve-slate for high legibility on cream. */
-  --kap-ink: 36 22 64; /* #241640 deep indigo-ink, primary text */
+  /* Text — deep purple-ink + muted mauve-slate for high legibility on ivory. */
+  --kap-ink: 36 22 64; /* #241640 deep purple-ink, primary text */
   --kap-muted: 107 98 128; /* #6B6280 muted mauve-slate, secondary */
-  --kap-faint: 165 157 179; /* #A59DB3 faint, placeholder / hints */
-  --kap-on-purple: 255 255 255; /* white text on indigo */
-  --kap-on-purple-muted: 205 198 224; /* muted text on indigo */
-
-  /* Welcome-screen category tints — warm, harmonious medallion accents.
-     Decorative only (entry tiles): indigo gifting, caramel cakes, rose
-     flowers, gold "for you". Soft = pale fill, solid = icon / hover fill. */
-  --kap-tint-gift: 90 58 166; /* #5A3AA6 indigo */
-  --kap-tint-gift-soft: 236 232 251; /* #ECE8FB */
-  --kap-tint-cake: 154 107 31; /* #9A6B1F warm caramel */
-  --kap-tint-cake-soft: 251 239 207; /* #FBEFCF */
-  --kap-tint-flower: 176 74 110; /* #B04A6E rose */
-  --kap-tint-flower-soft: 251 231 238; /* #FBE7EE */
-  --kap-tint-you: 169 106 53; /* #A96A35 deep amber */
-  --kap-tint-you-soft: 251 238 224; /* #FBEEE0 */
+  --kap-faint: 148 140 163; /* #948CA3 faint, placeholder / hints (AA on ivory) */
+  --kap-on-purple: 255 255 255; /* white text on purple */
+  --kap-on-purple-muted: 205 198 224; /* muted text on purple */
 }
 
 * {
@@ -90,6 +74,13 @@ body {
   .font-display {
     font-feature-settings: "ss01";
   }
+
+  /* Universal keyboard focus — one visible ring for every interactive element,
+     so no control ships without it. Mouse clicks stay clean (focus-visible). */
+  :where(button, [role="button"], a, input, textarea, select, summary):focus-visible {
+    outline: 2px solid rgb(var(--kap-purple) / 0.55);
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
@@ -107,31 +98,40 @@ body {
   }
 
   /*
-   * Indigo CTA gradient — the new primary button / accent fill. Replaces the
-   * old flat charcoal/gold CTA. Use on buttons, the send button, checkout, etc.
+   * The gold thread — a hairline that fades in from the edges. The brand's
+   * signature accent: it underlines the greeting, ties section rules to
+   * commerce moments, and traces the delivery timeline.
    */
-  .bg-kap-gradient {
+  .kap-thread {
     background-image: linear-gradient(
-      180deg,
-      rgb(var(--kap-grad-top)),
-      rgb(var(--kap-grad-bottom))
+      90deg,
+      transparent,
+      rgb(var(--kap-gold)) 18%,
+      rgb(var(--kap-gold)) 82%,
+      transparent
     );
   }
 
-  /* Radial indigo orb fill — for the brand mark, avatars, the welcome orb. */
-  .bg-kap-gradient-orb {
-    background-image: radial-gradient(
-      circle at 32% 28%,
-      rgb(var(--kap-orb-top)),
-      rgb(var(--kap-grad-bottom)) 72%
-    );
+  /*
+   * The customer's voice bubble. Token-driven gifting warmth: when the app
+   * shell carries data-mode="gifting" (set by ChatContainer from detectMode),
+   * the bubble lifts one step warmer — a subliminal scene change, no component
+   * logic involved.
+   */
+  .kap-user-bubble {
+    background-color: rgb(var(--kap-purple));
+    transition: background-color 0.6s ease;
+  }
+  [data-mode="gifting"] .kap-user-bubble {
+    background-color: rgb(var(--kap-purple-hover));
   }
 }
 
 /*
  * ─────────────────────────────────────────────────────────────
- *  Brand motion — keyframes shared across the welcome hero, brand
- *  mark, typing indicator and ambient backdrop. Honour reduced motion.
+ *  Brand motion — a deliberately tiny set. ONE ambient loop (the hero
+ *  crest's breathe) and the typing-indicator dot; every other motion is
+ *  a one-shot arrival handled by Framer. Honour reduced motion.
  * ─────────────────────────────────────────────────────────────
  */
 @keyframes kp-breathe {
@@ -141,53 +141,6 @@ body {
   }
   50% {
     transform: scale(1.045);
-  }
-}
-@keyframes kp-halo {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(1.14);
-  }
-}
-@keyframes kp-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-7px);
-  }
-}
-@keyframes kp-twinkle {
-  0%,
-  100% {
-    opacity: 0.15;
-    transform: scale(0.6);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-@keyframes kp-shimmer {
-  to {
-    background-position: 200% center;
-  }
-}
-@keyframes kp-drift {
-  0% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(2.5%, -2%) scale(1.06);
-  }
-  100% {
-    transform: translate(0, 0) scale(1);
   }
 }
 @keyframes kp-dot {
@@ -203,38 +156,15 @@ body {
   }
 }
 
-/* Animation utility classes — apply a keyframe; the reduced-motion guard below
-   neutralizes them. `kp-shimmer` also needs an over-wide gradient to travel. */
 .kp-breathe {
   animation: kp-breathe 5.5s ease-in-out infinite;
-}
-.kp-halo {
-  animation: kp-halo 5.5s ease-in-out infinite;
-}
-.kp-float {
-  animation: kp-float 5s ease-in-out infinite;
-}
-.kp-twinkle {
-  animation: kp-twinkle 3.4s ease-in-out infinite;
-}
-.kp-drift {
-  animation: kp-drift 16s ease-in-out infinite;
 }
 .kp-dot {
   animation: kp-dot 1.2s infinite;
 }
-.kp-shimmer {
-  background-size: 200% auto;
-  animation: kp-shimmer 5s linear infinite;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .kp-breathe,
-  .kp-halo,
-  .kp-float,
-  .kp-twinkle,
-  .kp-shimmer,
-  .kp-drift,
   .kp-dot {
     animation: none !important;
   }

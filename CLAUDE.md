@@ -85,20 +85,26 @@ no RAG (deliberately rejected; the MCP *is* live retrieval). Brain = Claude, Han
 
 See `info.md` for a full file-by-file walkthrough. In short — **the agent loop + a 3-pane UI are live**:
 
-- **Theme:** real Kapruka brand — indigo-violet `#3D2A7D` + gold `#F5A623`, on a **softly warm off-white** canvas
-  `#F8F7F4` (a small warm tint, not cold `#F9F9FB`) with charcoal `#1A1A1E` / slate `#6B7280` text and light-gray
-  hairlines, as named tokens in `globals.css` + `tailwind.config.ts` (premium, minimalist "SV" aesthetic; gold
-  reserved for transactional CTAs — see the welcome-hero decorative-gold exception in Build principles). Fonts:
-  **Plus Jakarta Sans** (body/UI, geometric) + **Fraunces** (display headers) via `next/font`. Brand mark =
-  `public/kapruka-logo.png` everywhere (header, hero, in-chat assistant avatar). **Background:** the canvas is a
-  FLAT warm tint — a Sri Lankan gold-motif texture (`public/Background.png`, masked + `mix-blend-multiply`, lit by
-  indigo/gold radial glows, in a `WelcomeBackdrop` component spanning the whole centre column) was prototyped this
-  session then **REMOVED** as too busy; the asset stays in `public/` but is UNUSED. Don't re-add a background
-  pattern without an explicit ask. `globals.css` also defines 4 welcome-tile tint token pairs (`--kap-tint-{gift,
-  cake,flower,you}` + `-soft`) — warm decorative medallion accents.
-- **Chat bubbles:** the assistant's prose sits in a **white card bubble** (`AssistantText` in `MessageList`:
-  `bg-kapruka-card` + hairline + `shadow-soft`, `rounded-bl-lg` tail toward the avatar) that hugs (`w-fit`) and
-  grows with the streamed text; the user's voice stays in a high-contrast purple bubble on the right.
+- **Theme ("Gold Thread" system):** logo-sampled brand colors — dark purple `#422A70` (NOT indigo) + logo gold
+  `#FDD53C`, on a barely-warm ivory canvas `#FAF8F5` with a purple-tinted stage `#F1EFF6`, purple-ink `#241640`
+  text and purple-tinted hairlines `#E7E4ED`, as named tokens in `globals.css` + `tailwind.config.ts`.
+  **ONE color rule:** solid purple = every interactive control (buttons, send, add-to-bag, user bubble — NO
+  gradients anywhere); **gold = the "thread"** (hairline accents: `.kap-thread` / `SectionRule`, crest ring, cart
+  badge, thinking dot) **+ the pay CTAs only** (Place Order / Create pay link / Continue to payment — gold fill,
+  `text-on-gold` deep purple). Fonts: **Hanken Grotesk** (body/UI) + **Fraunces** (display serif — sanctioned in
+  exactly 3 places: welcome greeting, product names in detail views, section moments; never buttons/chips/sidebar).
+  **Design-system law:** type only from the ladder (`display/title/heading/subheading/body-lg/body/caption/micro/
+  overline/price` — no arbitrary `text-[…rem]`); radii three tiers (xl 12px controls · 2xl 16px cards · 3xl 24px
+  sheets/composer; `rounded-lg` allowed on ≤32px icon buttons); icon stroke 1.7; shadows soft/card/lift only (no
+  glow). Primitives in `components/ui/` — `Button` (primary/secondary/gold tiers), `Icon`, `SectionRule` (the
+  self-drawing gold thread). Brand mark = `public/kapruka-logo.png` everywhere (`BrandMark`). **Background:** the
+  canvas is FLAT — `public/Background.png` stays UNUSED; don't re-add a pattern without an explicit ask. The old
+  4 welcome-tile tint token pairs are DELETED (tiles are unified lavender medallions).
+- **Chat bubbles:** the assistant's prose is **bubble-less** — set directly on the canvas (`AssistantText` in
+  `MessageList`, plain ink text that hugs `w-fit` and grows with the streamed text; only the CUSTOMER gets a
+  bubble, which de-ChatGPTs the transcript and makes product cards read as the room's furniture). The user's
+  voice is a solid purple bubble on the right (`.kap-user-bubble` in globals.css — token-driven: it warms one
+  step to `--kap-purple-hover` when the shell carries `data-mode="gifting"`, set by `ChatContainer`).
   Center chat column is a 750px reading measure (`max-w-conversation`), generous `gap-8`/`py-8` between turns.
   Utility surfaces (thinking dots, `AgentActivity`, tool I/O) remain subtle cards.
   **Ordered turn rendering:** the assistant's prose is split around the carousel — INTRO (streamed before the
@@ -112,15 +118,15 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   `CyclingGreeting` rotates multilingual welcomes (`ආයුබොවන් → Welcome → नमस्ते → வணக்கம்`) with a soft 3D
   `rotateX` tilt (`AnimatePresence mode="popLayout"`, ~0.85s eased; honors reduced-motion); the signed-in name
   (`useAuth().displayName`) is appended as a **STATIC sibling** that never re-animates, ending with `!`. Time of
-  day from the Asia/Colombo clock drives the sub-question. **Premium hero polish (this session):** the logo is a
-  **circular crest** (`rounded-full`, ~64px mobile / ~88px desktop) on a soft gold→indigo radial halo with a
-  hairline **gold ring**, haloed by `LogoSparkles` — 6 four-point **gold sparkles** that twinkle on staggered
-  loops (fade+scale+rotate; faint+still under reduced-motion). A slim **gold flourish divider** sits under the
-  question (first brand-accent beat). The four entry tiles are **category cards**: per-category tint medallion
-  (indigo gifting · caramel cakes · rose flowers · gold for-you, via the `--kap-tint-*` tokens), two-line label
-  (NO `truncate`), hover lift + gold hairline + sliding arrow. A quiet **trust strip** (Island-wide delivery ·
-  Real Kapruka catalogue · Secure checkout, gold-flecked stroked icons) sits below the tiles. The whole hero
-  enters as one staggered cascade. Four **merchandised** entry tiles (custom stroked icons, **NO emoji**); the
+  day from the Asia/Colombo clock drives the sub-question. **Restrained hero (Gold Thread pass):** the logo is a
+  **circular crest** (`rounded-full`) with ONE gentle `kp-breathe` loop and a hairline **gold ring** — the old
+  sparkle constellation, pulsing halo, and shimmer headline are DELETED (don't re-add ambient loops; kp-breathe
+  is the app's only one). The question is plain Fraunces serif ink; under it the **gold thread makes its first
+  appearance** — a `SectionRule` that draws itself once on arrival. The four entry tiles are **category cards**
+  with UNIFIED lavender medallions (`bg-kapruka-purple-soft` + purple icon — category identity comes from the
+  icon, not per-tile tints), two-line label (NO `truncate`), hover lift + purple hairline + sliding arrow. A
+  quiet **trust strip** (Island-wide delivery · Real Kapruka catalogue · Secure checkout, purple-tinted stroked
+  icons) sits below the tiles. The whole hero enters as one staggered cascade. Four **merchandised** entry tiles (custom stroked icons, **NO emoji**); the
   last tile is **memory-aware** (signed-in → "Reorder from your history" firing the order-history recall intent,
   else "Treat yourself"). The greeting was **dialled down this session** (smaller + `font-medium`, not the heavy
   `text-display`) and the tagline **darkened** (`text-ink/75`, not `text-muted-text`) for hierarchy/contrast.
@@ -151,7 +157,10 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **`ChatHeader`:** NO fake status line (removed the green "online" pip + "Curating for you · Sri Lanka"); a live
   **mode chip** `Self-shopping ⇄ Gifting` driven by `detectMode` (`lib/mode.ts`, pure/client-safe — scans recent
   user turns for recipient/occasion cues incl. Sinhala/Tanglish; gifting is accented). Title de-duplicated to
-  "Concierge", **mobile-only** (the sidebar carries the brand on desktop). Right side = bag button ONLY; the
+  "Concierge", **mobile-only** (the sidebar carries the brand on desktop). **Gifting scene change:** when the
+  mode flips to gifting, the chip label sets in Fraunces italic (a sanctioned signature-moment serif use) and a
+  2px gold thread draws itself under the chip; `data-mode="gifting"` on the shell also warms the user bubble
+  (see Chat bubbles). Right side = bag button ONLY; the
   `AccountMenu` sign-in/avatar was **REMOVED from the header this session** — sign-in/account now lives ONLY in the
   sidebar footer (killed the redundant top-right "Sign in" control).
 - **`/api/chat` STREAMS** (`client.beta.messages.stream`) newline-delimited-JSON `ChatStreamEvent`s
@@ -172,9 +181,11 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   OPENS the detail panel** (it no longer sends a chat message). **Premium card aesthetic** (Apple/Stripe-style):
   4/5 image on a neutral surface with a blur-up skeleton + hairline; a **rating trust signal** (gold star, only
   when present) instead of a blanket badge; stock shown as **quiet conditional text** ("Low stock"/"Out of stock"),
-  never an always-on urgency pill; **charcoal price** as the focal point (gold demoted to just the rating star);
-  a flat **charcoal "Add to bag" CTA** (no gradient) with a bag icon; a hover-revealed save heart; category/`summary`
-  never rendered. Carousel prev/next are hover-revealed and off the image. Never invented "Bestseller"-style tags.
+  never an always-on urgency pill; **ink price** (`text-price` + tabular-nums) as the focal point; a solid
+  **purple "Add to bag" CTA** (tier-1) with a bag icon; the old decorative save-heart is **REMOVED** (it did
+  nothing — no fake chrome); category/`summary` never rendered. The shelf header's hairline rule ends in a short
+  **gold tick** (the thread touching commerce); carousel prev/next are hover-revealed and off the image, and
+  arrow keys walk focus card-to-card. Never invented "Bestseller"-style tags.
 - **No mismatched cards (`[[hide_products]]`):** the MCP search is keyword-loose (a "cooking oil" search can return
   a flower lamp; "vegetable oil" → fresh veggie packs). The system prompt makes the agent query with CORE keywords
   only (strip filler/recipient/occasion words), judge relevance after each search, try ONE refined re-search, and —
@@ -204,7 +215,9 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   (`amount` string-OR-`{value,currency}`, HTML-junk phone like `…<BR`, ALL-CAPS names) and returns `null` for a
   non-JSON/errored/markdown result → graceful text fallback. `MessageList` renders it as a block (like the carousel/
   detail). System prompt: call track_order with `response_format:'json'` and reply ONE short line; the card carries
-  detail. In-progress = purple, delivered = emerald, cancelled = rose (gold stays the checkout CTA). `lib/activity.ts`
+  detail. In-progress = purple chip/node, delivered = emerald, cancelled = rose; **completed connector segments are
+  the gold thread** (gold fill, done nodes pale-gold with a purple check) — the thread literally traces the
+  travelled path. Card width `max-w-[24rem]` matches the other in-chat cards. `lib/activity.ts`
   track label reads `order_number` (the real arg).
 - **Cart is LIVE** (`lib/cart.ts`, `CartDrawer`, animated header badge): the client-side `cart` in
   `ChatContainer` is the source of truth; reaches the MCP only at checkout. UI add/qty/remove + a `<cart>`
@@ -299,7 +312,7 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **Visible recall chips (LIVE):** when a `<memory>` fact actually shaped a reply, the agent appends a hidden
   `[[recall:warm phrase]]` directive (same contract as `[[add_to_cart:ID]]`/`[[order_set:…]]`). The client
   parses it (`parseRecallDirectives`, `lib/memory.ts`), strips the marker, and renders each phrase as a
-  persistent "🧠 Remembered …" pill via `MemoryRecall` (`components/MemoryRecall.tsx`, a sibling of
+  persistent "Remembered …" pill (a gold thread-node dot + phrase — NO emoji) via `MemoryRecall` (`components/MemoryRecall.tsx`, a sibling of
   `AgentActivity` — generic, so Phase-5 reflection can reuse it). Chips live on `ChatMessage.recalls`. The
   system prompt forbids inventing a recall for a fact it didn't use.
 - **Memory write-back (LIVE):** after each reply streams (`done` already sent → never blocks the user),
@@ -462,10 +475,11 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   invented tags, ratings, or delivery promises. Never render the SEO `summary`.
 - **No fake chrome** — every control does something real; no decorative nav/badges/fake "online" status
   pips, no hardcoded identity (the profile reflects real `useAuth` state; "Recent chats" is real persisted history). Avoid OS emoji in UI (custom stroked
-  icons instead). **Gold is the transactional checkout CTA ONLY** — keep other actions purple/neutral. **ONE
-  approved exception:** the welcome/empty hero (`EmptyState`) may use gold as a *decorative hairline/halo* accent
-  (logo gold ring, sparkles, gold flourish divider, trust-strip icon tints) — never a gold-filled button there.
-  Everywhere else gold stays the checkout CTA.
+  icons instead). **ONE color rule (supersedes the old gold-CTA-only + hero-exception pair):** solid brand
+  purple = every interactive control; gold = the hairline "thread" accents (`SectionRule`/`.kap-thread`, crest
+  ring, cart badge, thinking dot) + gold-FILLED buttons exclusively on the pay CTAs (Place Order / Create pay
+  link / Continue to payment). Gold is never small text on light surfaces — fills behind deep-purple text or
+  ≥2px strokes/dots only.
 - **Memory must be visible** — in-session ledger + live cart/badge, cross-session Supabase persistence, and
   on-screen recall chips are ALL live; Magic Checkout is where memory visibly pays off (one-tap prefill).
 - **Reflection is gated** — runs only before final recommendations / cart confirm / order creation.

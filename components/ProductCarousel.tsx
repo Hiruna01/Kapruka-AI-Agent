@@ -63,6 +63,21 @@ export default function ProductCarousel({
     el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
   };
 
+  // Arrow keys walk focus between cards (each card is a focusable
+  // role="button"); the browser scrolls the focused card into view.
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const el = scroller.current;
+    if (!el) return;
+    const cards = Array.from(el.querySelectorAll<HTMLElement>('[role="button"]'));
+    if (cards.length === 0) return;
+    const idx = cards.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === "ArrowRight" ? idx + 1 : idx - 1;
+    if (idx === -1 || next < 0 || next >= cards.length) return;
+    e.preventDefault();
+    cards[next].focus();
+  };
+
   if (products.length === 0) return null;
 
   return (
@@ -72,7 +87,8 @@ export default function ProductCarousel({
         variants={container}
         initial="hidden"
         animate="show"
-        className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-[calc((100vw-min(78vw,19rem))/2)] py-2 sm:-mx-1 sm:gap-3.5 sm:px-1"
+        onKeyDown={handleKeyDown}
+        className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-smooth px-[calc((100vw-min(78vw,19rem))/2)] py-2 sm:-mx-1 sm:gap-3.5 sm:px-1 sm:scroll-pl-1"
       >
         {products.map((product) => (
           <ProductCard

@@ -11,10 +11,11 @@ interface MemoryRecallProps {
 
 /**
  * Visible memory — a sibling of AgentActivity (same on-brand "visible thinking"
- * surface), but PERSISTENT: small pills, each a 🧠 + a warm phrase naming a fact
- * from <memory> the agent actually used ("Remembered Amma's nut allergy",
- * "Using your saved Kandy address"). Generic over an array of phrases, so the
- * reflection step can reuse the same chip surface in Phase 5.
+ * surface), but PERSISTENT: small pills, each a gold thread-node + a warm phrase
+ * naming a fact from <memory> the agent actually used ("Remembered Amma's nut
+ * allergy", "Using your saved Kandy address"). The node ties the recall to the
+ * thread narrative — a remembered fact is a stitch the concierge carries
+ * forward. Generic over an array of phrases (no OS emoji, per build principles).
  */
 export default function MemoryRecall({ items }: MemoryRecallProps) {
   if (items.length === 0) return null;
@@ -35,9 +36,10 @@ export default function MemoryRecall({ items }: MemoryRecallProps) {
           transition={{ duration: 0.3, ease: easeOut, delay: 0.06 * i }}
           className="inline-flex items-center gap-1.5 rounded-full border border-kapruka-purple/15 bg-kapruka-purple-soft px-2.5 py-1 text-caption font-medium text-kapruka-purple"
         >
-          <span aria-hidden="true" className="text-[0.85em] leading-none">
-            🧠
-          </span>
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-kapruka-gold ring-2 ring-kapruka-gold/25"
+          />
           <span className="leading-snug">{text}</span>
         </motion.span>
       ))}

@@ -32,8 +32,6 @@ export default function ProductCard({
 }: ProductCardProps) {
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
-  const [liked, setLiked] = useState(false);
-  // Decorative only — no real cart yet (see CLAUDE.md). Visual feedback only.
   const [added, setAdded] = useState(false);
 
   const showImage = Boolean(product.image_url) && !imgError;
@@ -88,22 +86,8 @@ export default function ProductCard({
           <Placeholder />
         )}
 
-        {/* Save (decorative) — quiet, revealed on hover/focus so it never clutters. */}
-        <button
-          type="button"
-          aria-label={liked ? "Saved" : "Save"}
-          aria-pressed={liked}
-          title="Save — coming soon"
-          onClick={(e) => {
-            e.stopPropagation();
-            setLiked((v) => !v);
-          }}
-          className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-kapruka-purple shadow-soft backdrop-blur transition-all hover:scale-110 focus-visible:opacity-100 ${
-            liked ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-          }`}
-        >
-          <HeartIcon filled={liked} />
-        </button>
+        {/* No save-heart: saving isn't a real capability yet, and every control
+            must do something real (no fake chrome). */}
       </div>
 
       {/* Body — summary + category are deliberately never rendered (category is
@@ -120,7 +104,7 @@ export default function ProductCard({
           </div>
         )}
 
-        <h3 className="line-clamp-2 min-h-[2.35rem] text-[0.98rem] font-semibold leading-snug text-ink transition-colors group-hover:text-kapruka-purple sm:min-h-[2.75rem] sm:text-[1.05rem]">
+        <h3 className="line-clamp-2 min-h-[2.35rem] text-body font-semibold leading-snug text-ink transition-colors group-hover:text-kapruka-purple sm:min-h-[2.75rem] sm:text-body-lg">
           {product.name}
         </h3>
 
@@ -128,7 +112,7 @@ export default function ProductCard({
           {/* Price — the focal point, high-contrast charcoal (size + weight carry
               hierarchy, not colour). */}
           <div className="flex items-baseline gap-2">
-            <span className="text-[1.25rem] font-bold leading-none tracking-tight text-ink sm:text-[1.4rem]">
+            <span className="text-price tabular-nums text-ink">
               {formatPrice(product.price)}
             </span>
             {hasDiscount && (
@@ -148,13 +132,14 @@ export default function ProductCard({
               Out of stock
             </span>
           ) : lowStock ? (
-            <span className="inline-flex items-center gap-1.5 text-caption font-medium text-kapruka-gold-hover">
+            <span className="inline-flex items-center gap-1.5 text-caption font-medium text-ink-soft">
               <span className="h-1.5 w-1.5 rounded-full bg-kapruka-gold" />
               Low stock
             </span>
           ) : null}
 
-          {/* Add to bag — indigo-gradient primary CTA (the new convention). */}
+          {/* Add to bag — tier-1 primary (solid brand purple), slightly quieter
+              than page-level CTAs so the price stays the loudest element. */}
           <button
             type="button"
             disabled={outOfStock}
@@ -170,10 +155,10 @@ export default function ProductCard({
               });
               setAdded(true);
             }}
-            className="bg-kap-gradient flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[0.78rem] font-semibold text-on-purple shadow-soft transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:bg-none disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:hover:translate-y-0 sm:text-caption"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-2.5 text-caption font-semibold text-on-purple transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:hover:translate-y-0"
           >
-            <BagIcon />
-            {added ? "Added to bag ✓" : "Add to bag"}
+            {added ? <CheckIcon /> : <BagIcon />}
+            {added ? "Added to bag" : "Add to bag"}
           </button>
         </div>
       </div>
@@ -222,7 +207,7 @@ function BagIcon() {
       className="h-[0.95rem] w-[0.95rem]"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -232,19 +217,20 @@ function BagIcon() {
   );
 }
 
-function HeartIcon({ filled }: { filled: boolean }) {
+function CheckIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-[1.05rem] w-[1.05rem]"
-      fill={filled ? "currentColor" : "none"}
+      className="h-[0.95rem] w-[0.95rem]"
+      fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" />
+      <path d="M4 12.5l5 5L20 6.5" />
     </svg>
   );
 }
+

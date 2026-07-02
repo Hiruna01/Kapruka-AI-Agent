@@ -82,14 +82,14 @@ export default function SignInNudge({ hold = false }: { hold?: boolean }) {
                       setDialogOpen(true);
                       dismiss();
                     }}
-                    className="bg-kap-gradient rounded-lg px-3 py-1.5 text-[0.78rem] font-semibold text-on-purple shadow-soft transition-transform hover:-translate-y-0.5"
+                    className="rounded-lg bg-kapruka-purple px-3 py-1.5 text-caption font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover"
                   >
                     Sign in
                   </button>
                   <button
                     type="button"
                     onClick={dismiss}
-                    className="rounded-lg px-3 py-1.5 text-[0.78rem] font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted"
+                    className="rounded-lg px-3 py-1.5 text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted"
                   >
                     Not now
                   </button>
