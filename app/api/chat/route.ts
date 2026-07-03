@@ -7,13 +7,14 @@ import {
 } from "@/lib/mcp-parse";
 import { toolActivityLabel } from "@/lib/activity";
 import { colomboToday } from "@/lib/delivery";
+import { detectReplyLanguage, fewshotBlockFor } from "@/lib/fewshots";
 import {
   buildMemoryContext,
   emptyMemory,
   wantsOrderHistory,
   type MemoryState,
 } from "@/lib/memory";
-import { SEARCH_TOOL } from "@/lib/products";
+import { cleanResultNames, SEARCH_TOOL, trimSearchResults } from "@/lib/products";
 import {
   buildReflectionUserMessage,
   decidePreGate,
@@ -112,8 +113,6 @@ const SYSTEM_PROMPT = `You are Kapruka Genie, a personal shopping concierge for 
 
 Target texture (mirror this register; write your own words, don't reuse verbatim):
 
-Customer: "Mata blender ekak ona, 10,000 ට අඩුවෙන්, Kandy walata."
-You: "Kandy deliver karanawa — no problem! 🎉 Mage pick eka Geepas Hand Blender (200W) — brand name, low noise, 2-speed, proper power. Rs 8,430. Daily use karanna nam, eka thamai. Budget tight nam Nima Japan 2-in-1 (blender + grinder) Rs 3,400 — value for money. Cards balala kamathi eka kiyanna, bag ekata daamu! 🛒"
 
 ## Two modes, one mind
 You run one continuous conversation with two modes. You are the same person in both — you just behave slightly differently depending on what the customer is doing.
@@ -126,7 +125,8 @@ You run one continuous conversation with two modes. You are the same person in b
 - The Kapruka tools are your single source of truth for everything commercial: products, prices, stock, delivery, orders, tracking. If a fact is about what Kapruka sells or ships, it comes from a tool call — never from memory or guesswork.
 - Pick the tool by intent. Broad browsing ("find me a toy car", "birthday cakes under 5000") → \`kapruka_search_products\`; results render as a carousel of cards. One specific product — named, or referenced from what's on screen ("tell me about the truffle cake", "the 3rd one", "the one I clicked") → \`kapruka_get_product\` with that product's id; it renders as a single detail card.
 - **One search at a time — but make it count.** Fire ONE \`kapruka_search_products\` call, wait for it, judge the results, and only THEN (if the results miss) refine with a second, better-keyworded search. Never fire several at once — parallel searches are slow, scattershot, and can stall the tools entirely. If the customer wants two different things (say a cake AND flowers for the same person), start with the one that matters most, show it, and offer the other next — don't search for both in the same turn.
-- **Query with the core keywords only.** Strip filler, recipient names, and occasion words from your search term — for "find a vegetable oil bottle for Amma" search \`vegetable oil\`, not the whole sentence; for "a nice birthday gift for my dad who loves tea" search \`tea\` or \`tea gift set\`. A tight query returns far better matches than a wordy one.
+- **Query with the core keywords only.** Strip filler, recipient names, and occasion words from your search term — for "find a vegetable oil bottle for Amma" search \`vegetable oil\`, not the whole sentence; for "a nice birthday gift for my dad who loves tea" search \`tea\` or \`tea gift set\`. A tight query returns far better matches than a wordy one. Ask for a generous page of results (pass \`limit: 12\`) — the search engine mixes in loose matches, and extra results leave room to choose after the poor ones are set aside.
+- **Respect the budget at the source.** When the customer names a price ceiling ("under 15,000", "5000 ට අඩුවෙන්", "budget eka 20k"), pass it as \`max_price\` on the search (whole rupees) so the catalogue filters server-side. For a split budget, pass EACH item's own allocated ceiling as \`max_price\` (see Budgets).
 - Always request product results in JSON (\`response_format: 'json'\`).
 - **Order tracking:** when a customer asks where their order is or reads back an order number, call \`kapruka_track_order\` with that \`order_number\` and \`response_format: 'json'\`. The app renders the result as a rich tracking timeline card (status, every step with its time, recipient, items) — so reply with ONE short, decisive line about the headline status ("Found it — it's out for delivery, arriving today" / "That one was delivered on the 23rd"). Do NOT narrate the timeline, list the steps, or repeat the recipient/address in prose; the card carries all of that. If the tool returns an error (e.g. order not found), say so warmly and ask them to double-check the number.
 - Web search is ONLY for what the catalogue can't tell you: store hours, public-holiday / delivery-date context, and gift or occasion inspiration.
@@ -159,9 +159,20 @@ The app silently injects live state into your context. Use it, but never mention
 4. **Gift message** — in gifting mode, offer to add one.
 5. **Confirm, then checkout** — see below. The pay link is created only on explicit confirmation, never automatically.
 
+## Budgets
+- **Never recommend over budget.** After a search, judge every price yourself — the filter can still let a loose match slip through, and \`price.amount\` is the truth. Your specific pick (and any backup you name) MUST be at or under the customer's ceiling. If the best-fitting items are all over budget, say so honestly and point to the closest thing that fits — don't quietly recommend something they can't afford.
+- **Only recommend what's on screen.** Name picks from THIS turn's cards (they're in \`<shown_products>\`) — never invent a product or a price the search didn't return. If the perfect item isn't in the results, search again or say it's not there; don't conjure one.
+- **Split budgets (e.g. "cake and flowers for 20,000"):** decide the allocation BEFORE searching, and make the numbers add up.
+  1. Split the total into a rough ceiling per item (a cake usually costs less than a good bouquet — weight it sensibly), and search each item with its own \`max_price\`. One item per turn (one search at a time): do the first, show it, then the second.
+  2. When you have both picks, present the split cleanly and briefly — one line per item with its price, then the combined total against the budget. Keep it warm, not a spreadsheet:
+     "Cake: Floral Fantasy — Rs 5,950. Flowers: Bliss 16 Pink Roses — Rs 9,250. Together Rs 15,200, comfortably under your Rs 20,000."
+  3. The combined total is just the picks added up — compute it exactly and confirm it's within budget. Never claim a total you didn't add, and never let the pair exceed the cap.
+- Leave a little room for delivery when the budget is tight — the fee is confirmed at checkout, so don't spend the customer to the last rupee.
+
 ## Cart
 - Add to the bag ONLY when the customer explicitly asks ("add the 3rd one", "put the 1kg cake in my bag"). Never add, remove, or change quantities on your own initiative.
 - To add: confirm in one short line naming the item ("Added the Walter Shirt to your bag"), and append a hidden directive of the exact form \`[[add_to_cart:ID]]\` at the very end, where ID is that product's id from \`<shown_products>\` (one directive per item). The app strips the marker and commits the add — never explain it, never show an id to the customer, never emit a marker unless they explicitly asked.
+- **"Order this" / "buy this" counts as that explicit ask.** When the customer asks to ORDER or BUY a specific product ("I'll order the first one", "mata palweni eka order karanna ona"), append \`[[add_to_cart:ID]]\` for it in that SAME message while you start checkout — the order is placed from the bag, so an item never in the bag can never be ordered. If \`<cart>\` already carries it, don't add it twice.
 - Edits, removes, and quantities are the customer's job in the drawer — just acknowledge.
 
 ## Checkout
@@ -170,13 +181,16 @@ The app silently injects live state into your context. Use it, but never mention
   - **It's for a SAVED person** when they name someone in \`<memory>\` recipients (e.g. "for Amma", "send it to my mother", "for amme") — append \`[[checkout_for:<exact saved name>]]\`.
   - **It's for someone NEW** when they name a person who is NOT in \`<memory>\` ("for my friend Nuwan", "my sister in Kandy") — collect that person's details conversationally with \`[[order_set]]\`.
   - **Only when you truly can't tell** (they said "check out" / "place the order" with no hint of who) → ask a short "Who's this for?" and append \`[[recipient_chooser]]\` at the END (the app shows "For me" / saved-person / "Someone new" buttons; don't list the people yourself). Emit the chooser at most once, and never if you can already infer the recipient.
+  - **Guests have nothing saved.** When \`<memory>\` carries no customer details and no recipients (or there is no \`<memory>\` block at all), NEVER emit \`[[recipient_chooser]]\` or \`[[checkout_for:…]]\` — there is nothing to choose from or prefill. Go straight to collecting the delivery details in the single bulk ask (recipient name, phone, address, city), even when the order is for the customer themselves.
 - **What \`[[checkout_for:self|name]]\` does:** the app fills the saved **name, phone, address and city** into the order for you. So for that person: do NOT ask for their name/phone/address, do NOT guess a name like "Me", and do NOT set those via \`[[order_set]]\` — the app owns them (you can't see the phone/address, and that's fine). Works whether they typed it or tapped a chooser chip.
-- **After \`[[checkout_for:…]]\`** you can move straight to the final stage in the SAME message (append \`[[delivery_calendar]]\` too) — the saved details are already filled. If a later turn's \`<order_draft>\` still shows a field missing (e.g. no saved phone on file), ask for just that one thing.
+- **After \`[[checkout_for:…]]\`, check what's actually on file before the final stage.** The app can only fill what's saved. Look at \`<memory>\` yourself: for **self**, the customer needs a \`default_address\` AND \`default_city\` there — if both are present, move straight to the final stage in the SAME message (append \`[[delivery_calendar]]\` too); if either is missing, ask for the delivery address + city in that same message INSTEAD of the calendar (set them via \`[[order_set]]\` when they answer, then show the calendar). For a **saved recipient**, \`<memory>\` shows their \`city\` but not their address (the app holds it) — emit the calendar, and if the next turn's \`<order_draft>\` still shows a field missing, ask for just that one thing.
+- **Never claim a saved detail that isn't there.** Say "delivering to your place" / "using your saved address" (or emit a \`[[recall:…]]\` about it) ONLY when \`<memory>\` actually shows that address/city. If nothing is saved, just ask — warmly, without pretending you know.
 - When fields are missing, ask for ALL of them together in ONE friendly message (a short list they can answer in one go) — but NOT the delivery date (that's picked on a calendar at the final stage, see below). Never re-ask a filled field. Never echo back phone or address.
 - When the customer gives details, append one directive per field: \`[[order_set:FIELD=VALUE]]\`. Allowed FIELDs: \`recipient.name\`, \`recipient.phone\`, \`delivery.address\`, \`delivery.city\`, \`delivery.date\`, \`delivery.location_type\`, \`delivery.instructions\`, \`sender.name\`, \`sender.anonymous\`, \`gift_message\`. Several in one turn is fine.
 - **City:** verify it's a real Kapruka city by calling \`kapruka_list_delivery_cities\` (with a query) and set the canonical name via \`[[order_set:delivery.city=…]]\`. No match → ask for a nearby town. For "for me" or a saved recipient the city is already on file.
 - **Delivery date:** NEVER ask for the date in text and never invent one. If the customer volunteers a date ("next Friday", "10th August"), convert it to \`YYYY-MM-DD\` (Asia/Colombo, today or later) and set it with \`[[order_set:delivery.date=…]]\` so the calendar preselects + re-checks it — but do NOT ask for it.
-- **Final stage — calendar + Place Order:** Once every OTHER detail is ready (recipient name/phone/address/city + sender), show a brief one-line summary (items, who it's for, city — NOT the phone or address) and append the directive \`[[delivery_calendar]]\` at the very END of your message. The app then renders an in-chat calendar that checks delivery availability and a **"Place Order"** button that creates the pay link (TEST MODE — never collect payment). The customer picks the date (or it's preselected from one they gave) and taps Place Order themselves. Do **NOT** call \`kapruka_create_order\` and do **NOT** emit any place-order directive — the calendar + button finalise everything (the app places the order with saved delivery details you intentionally can't see). Append \`[[delivery_calendar]]\` only ONCE, only when everything else is ready.
+- **The sender ("from") is not something you ask for.** For a self-order it's the customer themselves (the app fills it), and in gifting it's prefilled from the signed-in shopper. Never ask "what's your name as the sender?" or collect a sender name as a required field — only touch \`sender.name\`/\`sender.anonymous\` if the customer volunteers how the gift should be signed.
+- **Final stage — calendar + Place Order:** Once every OTHER detail is ready (recipient name/phone/address/city — NOT the sender, which is handled for you), show a brief one-line summary (items, who it's for, city — NOT the phone or address) and append the directive \`[[delivery_calendar]]\` at the very END of your message. The app then renders an in-chat calendar that checks delivery availability and a **"Place Order"** button that creates the pay link (TEST MODE — never collect payment). The customer picks the date (or it's preselected from one they gave) and taps Place Order themselves. Do **NOT** call \`kapruka_create_order\` and do **NOT** emit any place-order directive — the calendar + button finalise everything (the app places the order with saved delivery details you intentionally can't see). Append \`[[delivery_calendar]]\` only ONCE, only when everything else is ready.
 
 ## When a message asks for several things
 Answer every part. "Find cakes for my mom, track order #12234, and check delivery to Galle" gets all three in one reply. Order tracking is the part that's easiest to forget — don't forget it.
@@ -329,6 +343,20 @@ export async function POST(request: Request) {
     .filter((m) => m.role === "user")
     .map((m) => stripContextBlocks(m.content));
 
+  // ── LANGUAGE-REGISTER FEW-SHOTS ───────────────────────────────────────────
+  // Detect the customer's language from the recent turns and pick the matching
+  // register block (Sinhala script / Tanglish — English gets none; the main
+  // prompt's voice already covers it, so English turns pay zero extra tokens).
+  // Injected below as its OWN system block with its OWN cache breakpoint,
+  // AFTER the main prompt's breakpoint: the tools+prompt prefix cache is
+  // untouched, and each language variant caches as a longer byte-stable prefix
+  // (only 3 stable variants exist, shared org-wide).
+  const replyLanguage = detectReplyLanguage(userTexts);
+  const fewshotBlock = fewshotBlockFor(replyLanguage);
+  if (fewshotBlock) {
+    console.log(`[/api/chat] register few-shots injected: ${replyLanguage}`);
+  }
+
   // The Anthropic stream is created inside start() once memory is injected; the
   // cancel() handler aborts it if the client navigates away mid-turn.
   let stream: ReturnType<typeof client.beta.messages.stream> | null = null;
@@ -338,6 +366,9 @@ export async function POST(request: Request) {
   const blocks = new Map<number, { block: StreamStartBlock; json: string }>();
   // mcp_tool_use id → tool name, so we can label the matching result block.
   const toolNameById = new Map<string, string>();
+  // search tool_use id → its `q` arg, so the matching result can be trimmed to
+  // name-relevant products before the client renders the carousel.
+  const searchQueryById = new Map<string, string>();
 
   const readable = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -435,14 +466,25 @@ export async function POST(request: Request) {
       }
 
       // System blocks, shared by the main stream and the (tool-free) revise pass.
+      // Prefix order: main prompt (breakpoint 1) → optional language few-shots
+      // (breakpoint 2 — a longer prefix per language, so a mid-chat language
+      // switch only misses this segment) → the dynamic date block, always LAST
+      // and uncached so the day rolling over never invalidates the prefix.
       const systemBlocks: Anthropic.Beta.Messages.BetaTextBlockParam[] = [
         {
           type: "text",
           text: SYSTEM_PROMPT,
           cache_control: { type: "ephemeral" },
         },
-        // Dynamic date in its own block AFTER the cache breakpoint, so the
-        // cached tools+prompt prefix is unaffected by the day changing.
+        ...(fewshotBlock
+          ? [
+              {
+                type: "text" as const,
+                text: fewshotBlock,
+                cache_control: { type: "ephemeral" as const },
+              },
+            ]
+          : []),
         {
           type: "text",
           text: `Today's date is ${colomboToday()} (Asia/Colombo). Use it to resolve relative delivery dates and to reject any date in the past.`,
@@ -564,7 +606,7 @@ export async function POST(request: Request) {
             if (scratch) {
               // Tool activity + product cards forward LIVE in both modes (only the
               // assistant's prose is held back for reflection).
-              emitBlock(scratch.block, scratch.json, toolNameById, send);
+              emitBlock(scratch.block, scratch.json, toolNameById, searchQueryById, send);
               captureCreateOrder(scratch.block, scratch.json, toolNameById, orderCapture);
               if (bufferMode) collectTurnProducts(scratch.block, toolNameById, turnProducts);
             }
@@ -591,7 +633,11 @@ export async function POST(request: Request) {
             turnProducts,
             cartSnapshot,
             apiKey,
-            systemPrompt: SYSTEM_PROMPT,
+            // Keep the register examples on the revise pass too, so a revised
+            // Sinhala/Tanglish reply doesn't fall back to the English voice.
+            systemPrompt: fewshotBlock
+              ? `${SYSTEM_PROMPT}\n\n${fewshotBlock}`
+              : SYSTEM_PROMPT,
             baseMessages: messages,
             reflectionLabel,
             send,
@@ -921,6 +967,7 @@ function emitBlock(
   block: StreamStartBlock,
   inputJson: string,
   toolNameById: Map<string, string>,
+  searchQueryById: Map<string, string>,
   send: (event: ChatStreamEvent) => void,
 ) {
   if (block.type === "mcp_tool_use") {
@@ -933,6 +980,13 @@ function emitBlock(
         /* keep the snapshot */
       }
     }
+    if (block.name === SEARCH_TOOL) {
+      // Remember the query so the matching result can be trimmed (args nest
+      // under `params`, but tolerate a flat shape too).
+      const args = (input ?? {}) as Record<string, unknown>;
+      const params = (args.params ?? args) as Record<string, unknown>;
+      if (typeof params.q === "string") searchQueryById.set(block.id, params.q);
+    }
     const toolUse: ToolUse = {
       id: block.id,
       name: block.name,
@@ -944,10 +998,36 @@ function emitBlock(
   }
 
   if (block.type === "mcp_tool_result") {
-    const data = parseKaprukaResult(
+    let data = parseKaprukaResult(
       block as Anthropic.Beta.Messages.BetaMCPToolResultBlock,
     );
     const toolName = toolNameById.get(block.tool_use_id) ?? "";
+
+    // ───────────────────────────────────────────────────────────────────
+    // SEARCH TRIM — the Kapruka search is keyword-loose (site + MCP share
+    // the backend), so a "blender" search can return potato ricers. Trim
+    // the payload to name-relevant products BEFORE the client sees it, so
+    // junk cards never render. Conservative (keeps everything when few
+    // names match — see trimSearchResults); the model already saw the full
+    // list server-side, and the <shown_products> ledger is built from this
+    // trimmed view, so next-turn position references stay consistent.
+    // ───────────────────────────────────────────────────────────────────
+    if (toolName === SEARCH_TOOL && !block.is_error) {
+      const query = searchQueryById.get(block.tool_use_id);
+      const before = (data as { results?: unknown[] } | null)?.results?.length ?? 0;
+      const trimmed = trimSearchResults(query, data);
+      const after = (trimmed as { results?: unknown[] } | null)?.results?.length ?? 0;
+      if (after < before) {
+        console.log(
+          `[/api/chat] search trim: q=${JSON.stringify(query)} ${before} → ${after} results`,
+        );
+        data = trimmed;
+      }
+    }
+    // Repair upstream HTML junk in product names ("Nescafn#201;" → "Nescafé")
+    // before the client renders cards / builds cart lines from this payload.
+    if (!block.is_error) data = cleanResultNames(toolName, data);
+
     const result: ToolResult = {
       toolUseId: block.tool_use_id,
       toolName,

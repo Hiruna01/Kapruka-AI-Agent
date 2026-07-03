@@ -18,7 +18,7 @@ capable. Deploy a live public URL; submit before **30 June 2026**. Prize: Apple 
 ## Stack
 
 - **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind + Framer Motion + react-markdown.
-  Fonts: **Plus Jakarta Sans** (body/UI) + **Fraunces** (display) via `next/font`. Premium aesthetic.
+  Fonts: **Hanken Grotesk** (body/UI) + **Fraunces** (display serif) via `next/font`. Premium aesthetic.
 - **AI brain:** Claude Sonnet 4.6 (`claude-sonnet-4-6`, Anthropic Messages API) — best for Tanglish; native MCP support.
 - **Tools:** Kapruka MCP via native connector (`mcp_servers` + an `mcp_toolset` in `tools`; beta
   `mcp-client-2025-11-20`). Anthropic web search = planned, **not yet wired**.
@@ -97,7 +97,9 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   overline/price` — no arbitrary `text-[…rem]`); radii three tiers (xl 12px controls · 2xl 16px cards · 3xl 24px
   sheets/composer; `rounded-lg` allowed on ≤32px icon buttons); icon stroke 1.7; shadows soft/card/lift only (no
   glow). Primitives in `components/ui/` — `Button` (primary/secondary/gold tiers), `Icon`, `SectionRule` (the
-  self-drawing gold thread). Brand mark = `public/kapruka-logo.png` everywhere (`BrandMark`). **Background:** the
+  self-drawing gold thread). **Keyboard focus is GLOBAL:** one `:focus-visible` outline rule in the globals
+  base layer covers every button/link/input — don't add per-component focus rings. Brand mark =
+  `public/kapruka-logo.png` everywhere (`BrandMark`). **Background:** the
   canvas is FLAT — `public/Background.png` stays UNUSED; don't re-add a pattern without an explicit ask. The old
   4 welcome-tile tint token pairs are DELETED (tiles are unified lavender medallions).
 - **Chat bubbles:** the assistant's prose is **bubble-less** — set directly on the canvas (`AssistantText` in
@@ -128,11 +130,12 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   quiet **trust strip** (Island-wide delivery · Real Kapruka catalogue · Secure checkout, purple-tinted stroked
   icons) sits below the tiles. The whole hero enters as one staggered cascade. Four **merchandised** entry tiles (custom stroked icons, **NO emoji**); the
   last tile is **memory-aware** (signed-in → "Reorder from your history" firing the order-history recall intent,
-  else "Treat yourself"). The greeting was **dialled down this session** (smaller + `font-medium`, not the heavy
-  `text-display`) and the tagline **darkened** (`text-ink/75`, not `text-muted-text`) for hierarchy/contrast.
-  `MessageInput` has a rotating multilingual placeholder; its composer now has a `shadow-lift` rest + a
-  **purple focus ring** (`focus-within:ring-kapruka-purple/25`), and the **send button is solid brand purple**
-  (`bg-kapruka-purple`, was gold — gold stays the checkout CTA, so purple is the correct primary here).
+  else "Treat yourself"). The greeting uses `text-display` — the ladder's display step was RETUNED to the
+  dialled-down hero size (clamp 1.9–2.6rem, weight 500), so don't re-add arbitrary hero sizes; the cycling span
+  carries `aria-live="off"` (no screen-reader ping per cycle). Tagline is `text-ink/75` for contrast.
+  `MessageInput` has a rotating multilingual placeholder; the composer has a `shadow-lift` rest + purple focus
+  ring, a solid-purple send button, NO leading sparkle glyph (deleted decoration), and the in-brand disclaimer
+  "Prices and stock come live from Kapruka. Orders are test-mode during the challenge."
 - **First-visit intro modal** (`IntroNotice`, mounted in `ChatContainer` next to `SignInNudge`): a partial-screen,
   brand-led card over a **blurred dimmed backdrop** (`bg-ink/40 backdrop-blur-md`, click-outside / Esc / X / CTA all
   dismiss) shown **once per browser** to introduce the concierge + its features + the **demo-phase disclaimer**
@@ -148,12 +151,14 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **3-pane app shell** (`ChatContainer` = shell + state owner): a **light/white** `Sidebar` (left), center chat
   (`ChatHeader` + `MessageList` + `MessageInput`), right `ProductDetailPanel`. **The sidebar is honest** (no
   decorative badges/fake profile; the "Recent chats" list is REAL persisted history — see Chat persistence):
-  `New conversation` is a brand-**purple** button (gold reserved for
-  the checkout CTA ONLY); nav items fire REAL concierge actions via an `onPrompt` seam (Discover = home/new chat,
-  "Gift ideas" + "Track an order" send prompts); the footer is **auth-aware** (`useAuth` + `AuthDialog` — signed-in
-  shows the real name + sign-out, anonymous shows "Sign in · Save your chats"). Collapse toggle slides the rail
-  (AnimatePresence width 0↔252), re-opened from `ChatHeader` (`sidebarHidden`/`onOpenSidebar`, lg-only). Mobile:
-  a **SOLID white drawer** overlay (no translucency/blur) over a dimmed backdrop; product panel = drawer.
+  `New conversation` is the tier-1 `ui/Button`; nav items fire REAL concierge actions via an `onPrompt` seam
+  (Discover = home/new chat, "Gift ideas" + "Track an order" send prompts); the footer is **auth-aware**
+  (`useAuth` + `AuthDialog` — signed-in shows the real name + sign-out, anonymous shows "Sign in · Save your
+  chats"). Collapse toggle slides the rail (AnimatePresence width 0↔252); when hidden, a **`CollapsedRail`**
+  (78px icon rail, lg+ only) mirrors it — both consume the SAME nav model/icons from `components/sidebar-nav.tsx`
+  (`NAV`/`Glyph`/`PanelIcon`/`InfoIcon`), so edit nav items THERE, never in one rail. Mobile: a **SOLID white
+  drawer** overlay (no translucency/blur) over a dimmed backdrop (opened from the header brand button); product
+  panel = drawer.
 - **`ChatHeader`:** NO fake status line (removed the green "online" pip + "Curating for you · Sri Lanka"); a live
   **mode chip** `Self-shopping ⇄ Gifting` driven by `detectMode` (`lib/mode.ts`, pure/client-safe — scans recent
   user turns for recipient/occasion cues incl. Sinhala/Tanglish; gifting is accented). Title de-duplicated to
@@ -166,7 +171,10 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **`/api/chat` STREAMS** (`client.beta.messages.stream`) newline-delimited-JSON `ChatStreamEvent`s
   (`lib/types.ts`): `text` deltas, `tool_use` (with a human label from `lib/activity.ts`), whole
   `tool_result`, `pay_link`, `done`/`error`. `ChatContainer` reads the stream into a streaming
-  assistant message; `MessageList` renders thinking → `AgentActivity` → typed prose. **Prompt caching:** the system prompt carries a
+  assistant message; `MessageList` renders thinking → `AgentActivity` → typed prose. **`AgentActivity` is the
+  gold-thread surface:** a 2px vertical thread draws itself once down the step column (only when >1 step) and
+  every status marker renders inside a fixed 16px node column (pulsing gold = active, solid purple check = done)
+  so nodes align on the rail — keep new states inside that column. **Prompt caching:** the system prompt carries a
   `cache_control` breakpoint, which (prefix order tools→system→messages) caches the tools+system prefix —
   re-read at ~0.1× on later turns. Verify via `usage.cache_read_input_tokens`.
 - **Instant first feedback (no dead air):** the network-bound memory load + reflection pre-gate now run INSIDE
@@ -186,6 +194,16 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   nothing — no fake chrome); category/`summary` never rendered. The shelf header's hairline rule ends in a short
   **gold tick** (the thread touching commerce); carousel prev/next are hover-revealed and off the image, and
   arrow keys walk focus card-to-card. Never invented "Bestseller"-style tags.
+- **Server-side search trim (LIVE):** the loose Kapruka search (site + MCP share the backend) returns junk
+  alongside real matches (a "blender" search → potato ricers). `trimSearchResults(query, data)`
+  (`lib/products.ts`, pure) drops results whose NAME contains no query token (plural-tolerant, ANY-token,
+  stopwords stripped) — applied in `/api/chat`'s `emitBlock` BEFORE the `tool_result` is emitted, so junk
+  cards never render or flash. Conservative: untouched when the list is ≤3, no usable tokens, nothing would
+  drop, or <3 would survive (`TRIM_MIN_KEEP` — synonym-named goods must not over-filter; the agent +
+  `[[hide_products]]` stay the backstop). The MODEL still sees the full list (connector feeds it server-side
+  first); the `<shown_products>` ledger builds from the trimmed view so position references stay consistent.
+  `searchQueryById` maps the search tool_use id → its `q` arg. The system prompt now also tells the agent to
+  pass `limit: 12` (over-fetch so enough survives the trim). Logs `search trim: q="…" N → M results`.
 - **No mismatched cards (`[[hide_products]]`):** the MCP search is keyword-loose (a "cooking oil" search can return
   a flower lamp; "vegetable oil" → fresh veggie packs). The system prompt makes the agent query with CORE keywords
   only (strip filler/recipient/occasion words), judge relevance after each search, try ONE refined re-search, and —
@@ -206,9 +224,11 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **Inline product detail card** (`ProductDetailCard`): when the agent calls `kapruka_get_product` (or a
   search returns exactly 1), `MessageList` renders a horizontal in-transcript card — image wall + click-to-zoom
   **lightbox** (portalled to body), two-axis **Colour×Size** selector (`lib/variants.ts`; hex colours →
-  swatches; UK/EU/numeric sizes detected), cleaned description (`lib/clean-description.ts`), sans title/price,
-  indigo CTA. `object-contain` on a neutral tile fixes mixed aspect ratios. Distinct from the right-hand
-  `ProductDetailPanel` (deep dive); both feed the cart.
+  swatches; UK/EU/numeric sizes detected), cleaned description (`lib/clean-description.ts`), **Fraunces serif
+  title** (a sanctioned detail-view serif use, matching the panel), purple tier-1 CTA. `object-contain` on a
+  neutral tile fixes mixed aspect ratios. Distinct from the right-hand `ProductDetailPanel` (deep dive; its
+  delivery note sits under a `.kap-thread` hairline — the motif that continues into post-purchase tracking);
+  both feed the cart.
 - **Delivery tracking card** (`DeliveryTrackingCard`, `lib/tracking.ts`): a `kapruka_track_order` result →
   an in-chat timeline card (status chip, delivery-date banner, real `progress[]` steps as done/current + canonical
   muted FUTURE stages, items, recipient, capability flags). `trackingFromResult` normalizes the raw payload
@@ -221,13 +241,34 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   track label reads `order_number` (the real arg).
 - **Cart is LIVE** (`lib/cart.ts`, `CartDrawer`, animated header badge): the client-side `cart` in
   `ChatContainer` is the source of truth; reaches the MCP only at checkout. UI add/qty/remove + a `<cart>`
-  context block each turn. Adds are **user-initiated only**; the agent never adds on its own.
+  context block each turn. Adds are **user-initiated only**; the agent never adds on its own — but "order/buy
+  this" COUNTS as the explicit ask (prompt rule: the agent emits `[[add_to_cart:ID]]` in the same message it
+  starts checkout with, since orders place from the bag). A verbal `[[add_to_cart]]` commits **quietly** — the
+  header badge + the agent's confirm line are the feedback; the drawer is NEVER auto-opened (old auto-open removed).
+  In `finalize`, add-to-cart commits BEFORE `[[checkout_for]]` prefill (local `cartNow`), so a same-turn "order the
+  first one" syncs a draft that already carries the item. **Product names are repaired at the edges**
+  (`cleanProductName`/`cleanResultNames`, `lib/products.ts`): the upstream Kapruka feed bakes in HTML junk — intact
+  numeric entities, an `&`→`n` mangle (`"Nescafn#201;"` = `Nescaf&#201;` = "Nescafé", probed live), backtick
+  apostrophes — cleaned in `/api/chat`'s `emitBlock` (search + get_product payloads), `/api/product` (`withCleanName`),
+  and `lineFromProduct`, so cards/cart/ledger/order-history all read clean. **Checkout honesty (prompt):** after
+  `[[checkout_for:self]]` the agent must CHECK `<memory>` for `default_address` + `default_city` before appending
+  `[[delivery_calendar]]` in the same message — if either is missing it asks for address+city instead (then calendar
+  next turn), and it never says "using your saved address" / emits such a `[[recall]]` unless memory actually shows
+  one (the old failure: fabricated recall + dead-end disabled Place Order for a first-time orderer with no saved
+  address). `npm run seed:demo` now also RESETS the demo password on an existing user (idempotent login).
 - **Checkout** (`CheckoutPanel`, `lib/order.ts`, `/api/order`, `/api/cities`): hybrid form-plus-chat — ONE
   `draftOrder` (create_order shape), two editors. Honest totals (subtotal always; fee only if the picker
   resolved one, else "calculated at checkout"); explicit **"Create pay link"** gate (or chat checkout after
   an explicit confirmation); success → shared `PayLinkCallout`. City field = **query-as-you-type** autocomplete.
   The pay-link success view has an **Edit order** action (`onEditOrder`, required prop on `CheckoutPanel`/
   `PayLinkCallout`; `ChatContainer` wires it to `() => setOrderResult(null)`, reopening the editable form).
+  **Sender ("from") is NOT a required/asked field** — `draftMissing` no longer lists it (so neither the panel's
+  `canSubmit` nor `FinalizeCheckout`'s `canPlace` block on it), and `buildOrderPayload` defaults
+  `sender.name` to the **recipient name** when blank (a self-order sends to yourself, so you're both). Gifting
+  still prefills the real shopper name upstream (`prefillForRecipient` / `ChatContainer` sender seed), and the
+  panel keeps an editable sender field for signing a gift. System prompt: the agent never asks for a sender
+  name (self → app fills it; gifting → prefilled), only touching `sender.name`/`anonymous` if the customer
+  volunteers how to sign. Fixes the old dead-end where a self-order stalled on "Still needed: your name (sender)".
 - **Delivery** (`DeliveryDatePicker`, `/api/delivery`, `lib/delivery.ts`): themed calendar, past dates
   disabled (Asia/Colombo), validates via `check_delivery`, honest fee / perishable warning. Today's Colombo
   date is injected into the chat system prompt (a 2nd block AFTER the cache breakpoint) so the agent resolves
@@ -242,7 +283,8 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   index of the recent 2 carousels (with positions) + clicked products, appended to each user turn so the
   model resolves "the 3rd one" / "the one I clicked". System prompt tells it to give a brief intro and
   NOT re-list products in text. **Only id/name/price reach the model — never the full payload.**
-- **Order test-mode guard:** unchanged — pay link shown as non-clickable "TEST MODE" text + server warning.
+- **Order test-mode guard:** the pay docket's gold CTA opens the real `checkout_url` (new tab) with a "Test
+  mode — no payment is taken" footnote + server warning; never pay through it.
 - **Tool I/O debug panel (ADMIN-ONLY):** `MessageList` shows a collapsible per-tool **Input+Output** panel under
   each assistant turn (the `ToolData` component). It is now gated to admin accounts —
   `showToolData = hasToolData && isAdmin` (`useAuth().isAdmin`), so regular + anonymous shoppers never see it (no
@@ -368,7 +410,11 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
 - **Magic Checkout (LIVE):** one-tap, cross-session checkout prefill — "faster than the website." At checkout the
   agent asks **"Who's this for?"** and appends `[[recipient_chooser]]` (parsed by `parseChooserDirective`,
   `lib/memory.ts`; `ChatMessage.showRecipientChooser`); the client renders `RecipientChooser` chips — **For me**,
-  one **For <name>** per saved recipient, **Someone new**. The chip list comes from a client-held `checkoutProfile`
+  one **For <name>** per saved recipient, **Someone new**. **Guests never see the chooser** (two layers): the
+  prompt tells the agent to skip `[[recipient_chooser]]`/`[[checkout_for]]` when `<memory>` has no saved people
+  (go straight to the bulk details ask), and `ChatContainer` commits `showRecipientChooser` only when
+  `checkoutProfile` holds a real option (own customer row or ≥1 recipient) — a lone "Someone new" chip is noise,
+  so it's suppressed client-side even if the agent slips. The chip list comes from a client-held `checkoutProfile`
   (`ChatContainer` fetches **`GET /api/memory`** on auth-change: own `default_city/address/phone` + saved recipients
   *with phone/address*). **Picking a chip does NOT open the panel** — it prefills the shared `draftOrder`
   (`prefillForSelf`/`prefillForRecipient`, `lib/order.ts`, pure, via `setDraftField`) and hands the AGENT a short
@@ -398,11 +444,16 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   `deliveryResolved.available` (an `available`-only `DeliveryResolved` state) + all non-date fields present, and on
   click runs `placeOrderFromChat` → one shared `submitOrder` → `/api/order` → **drops a premium pay-link card into
   chat** (`ChatPayLinkCard`, fed `ChatMessage.payLinkOrder` = order summary + totals built from the result + cart +
-  draft; staggered reveal, "Continue to payment" + "Edit order"; clean/all-sans-serif to match the `FinalizeCheckout`
-  calendar card at `max-w-[24rem]`, rendered in the **assistant column** — not the full-width tail — so the in-chat
-  chooser / calendar / pay-link cards all line up at the same width on mobile), keeping the panel's success view in
-  sync via the shared `orderResult`. (The old chat path reused `PayLinkCallout` with only the URL — no summary — which rendered
-  as a broken receipt; `ChatPayLinkCard` replaces it. `PayLinkCallout` still backs the panel success view.) The old auto `[[place_order]]` directive is GONE (replaced by the button; a stray marker is just
+  draft; rendered in the **assistant column** — not the full-width tail — so the in-chat chooser / calendar /
+  pay-link cards all line up at the same width on mobile), keeping the panel's success view in sync via the shared
+  `orderResult`. **ONE pay-link surface (`PayDocket`):** both pay-link cards are the same "docket on the thread" —
+  a flat `kap-card` (max-w-[24rem]) where a vertical gold thread draws itself down the left margin connecting
+  Order → Delivery → Payment nodes (the AgentActivity/tracking-timeline grammar), Fraunces "Pay link ready"
+  header + mono ref, serif-italic gift note, `text-price` total, gold "Continue to payment". It lives in
+  `PayLinkCallout.tsx` (exports `PayDocket` + `PayDocketView`; the default export adapts the panel's cart/result
+  props) and `ChatPayLinkCard` is a thin adapter mapping `ChatPayLinkData` onto it — edit the docket ONCE there,
+  never fork the two. (The old receipt-printer skeuomorphism — printer slot, torn edge, 1.45s print animation,
+  hardcoded old-brand hex gradients — is deliberately DELETED; don't reintroduce it.) The old auto `[[place_order]]` directive is GONE (replaced by the button; a stray marker is just
   stripped). The panel chip shows `prefillSummary` (replaced the old `prefilledFromProfile` bool). **Save-back:** on a successful order, `ChatContainer`
   sends `buildSaveProfile(draft, displayName)` → `/api/order` validates (`validateCheckoutProfile`, real SL phone +
   trimmed address) and `saveCheckoutProfile` upserts — **self** → `customer_profile` defaults, **recipient** → the
@@ -418,8 +469,21 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   falls back to "Me". The column↔logical-profile split is encapsulated in `memory-server.ts` (`rowToCustomer` /
   `customerToRow` + `CUSTOMER_COLUMNS`); all consumers (agent `<memory>`, `SavedCustomer`, `mergeCustomerData`) still
   work on ONE logical `CustomerProfileData`, so nothing else changed. Self-checkout save-back writes `full_name` too.
-- **NOT built yet:** web search; **agent-side** gifting mode (a client-side `detectMode` header chip exists, but the
-  agent's behaviour / system prompt don't branch on mode yet); deploy.
+- **Language-register few-shots (LIVE):** `lib/fewshots.ts` (pure) — `detectReplyLanguage(userTexts)` over the
+  last 4 user turns (Sinhala Unicode range → `sinhala`; ≥2 romanized-Sinhala marker-word hits → `tanglish`;
+  else `english`) picks a curated register block (`fewshotBlockFor`) injected into `/api/chat` as a **second
+  system block with its OWN `cache_control`** — after the main prompt's breakpoint, before the (always-last,
+  uncached) date block. English turns get NO block (zero extra tokens); only 3 byte-stable prefix variants
+  exist, so each caches org-wide (~0.1× per turn after the first). The revise pass gets the block appended to
+  its system string so a revised reply keeps the register. The FULL example sets + per-example review notes
+  live in `prompts/few-shots-sinhala.md` / `few-shots-tanglish.md` (**VOICE UNVERIFIED** — needs a native
+  red-line): edit the .md first, then mirror the curated subset into the module-scope constants in
+  `lib/fewshots.ts` (never assemble per-request — byte-stability is the cache key). Verified live: devlog
+  logs `register few-shots injected: tanglish|sinhala` BEFORE the LLM stream; English logs nothing. Gotcha:
+  Sinhala script survives a `curl -d '…'` from Git Bash only via a `--data-binary @file` body (shell mangles it).
+- **NOT built yet:** web search; **agent-side** gifting mode (the client-side `detectMode` scene change — header
+  chip + gold underline + warmed user bubble — is live, but the agent's behaviour / system prompt don't branch on
+  mode yet); deploy.
 
 - **Next candidates:** deploy; wire the agent's behaviour to the detected mode.
 
@@ -450,6 +514,8 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   curled directly with a sample `{name,description}` to eyeball the polished output.
 - **Git Bash `/tmp` ≠ native `python`'s `/tmp`** on Windows (curl writes to MSYS `/tmp`, `python` reads native →
   FileNotFoundError). Use `node` for JSON post-processing, or write to `$LOCALAPPDATA/Temp/...`.
+- **TS target predates downlevelIteration:** spreading a `NodeListOf` (`[...el.querySelectorAll(…)]`) fails
+  `tsc` — use `Array.from(...)`.
 - **Windows port 3000:** free it before `preview_start` (it refuses a non-preview server) or `next build`:
   `for pid in $(netstat -ano | grep ":3000 " | grep LISTEN | awk '{print $5}' | sort -u); do taskkill //F //PID $pid; done`
   (note `//F //PID` double-slash in Git Bash).
@@ -473,6 +539,12 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   prompt enforces this (brief intro only, don't re-list products in text).
 - **Never fabricate commerce facts** — render only what the MCP returns (rating, stock, variants); no
   invented tags, ratings, or delivery promises. Never render the SEO `summary`.
+- **Budgets are enforced in the prompt** (system prompt `## Budgets` + a `max_price` bullet in Tools): a stated
+  ceiling is passed as `max_price` on the search (server-side filter), the agent still judges every price after
+  (a loose match can slip the filter) and never recommends over budget, picks only from on-screen cards (no
+  invented product/price — the old "Velvet Rose Dreams" hallucination), and for a split budget allocates a
+  per-item ceiling BEFORE searching, presents one line per item + an exact combined total vs the cap, and leaves
+  headroom for delivery. Verified live: "cake + flowers for 20,000" → 5,950 + 8,300 = 14,250, both picks shown.
 - **No fake chrome** — every control does something real; no decorative nav/badges/fake "online" status
   pips, no hardcoded identity (the profile reflects real `useAuth` state; "Recent chats" is real persisted history). Avoid OS emoji in UI (custom stroked
   icons instead). **ONE color rule (supersedes the old gold-CTA-only + hero-exception pair):** solid brand

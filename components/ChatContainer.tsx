@@ -365,42 +365,14 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           setCheckoutStarted(true);
         }
 
-        // [[checkout_for:self|name]] — the customer told the agent who it's for in
-        // chat. Prefill the draft from the saved profile (REAL name + phone +
-        // address + city), exactly like the chooser chip, so the agent needn't ask
-        // for or guess the phone/name. Runs BEFORE order_set so a same-turn
-        // order_set (e.g. the date) layers on top of the prefill.
-        if (forParse.target) {
-          const synced = syncDraftCart(draftOrder, cart);
-          let res: PrefillResult = { draft: synced, summary: null };
-          if (forParse.target.toLowerCase() === "self") {
-            res = prefillForSelf(synced, checkoutProfile?.customer ?? null, displayName);
-          } else {
-            const r = checkoutProfile?.recipients.find(
-              (x) => x.name.trim().toLowerCase() === forParse.target!.toLowerCase(),
-            );
-            if (r) res = prefillForRecipient(synced, r, displayName);
-          }
-          setDraftOrder(res.draft);
-          setPrefillSummary(res.summary);
-        }
-
-        // Agent → draft: fill checkout fields the user gave in chat. Updater form
-        // so it builds on any checkout_for prefill committed just above.
-        if (orderParse.sets.length > 0) {
-          setDraftOrder((prev) =>
-            orderParse.sets.reduce(
-              (d, s) => setDraftField(d, s.field, s.value),
-              prev,
-            ),
-          );
-          setOrderError(null);
-        }
-
         // The agent signals an explicit "add to bag" via [[add_to_cart:ID]]
         // markers (it can't mutate the cart directly). Resolve each id against
         // products we already hold — this turn's results, the detail cache,
-        // clicked products, prior carousels — commit the add.
+        // clicked products, prior carousels — and commit the add. This runs
+        // FIRST so a same-turn checkout directive ("order the first one" =
+        // add + checkout in one message) syncs a cart that already carries
+        // the item, not the stale pre-add one.
+        let cartNow = cart;
         const productIds = cartParse.productIds;
         if (productIds.length > 0) {
           const resolveLine = (id: string): CartLineInput | null => {
@@ -426,11 +398,54 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
             .map(resolveLine)
             .filter((l): l is CartLineInput => l !== null);
           if (lines.length > 0) {
-            setCart((prev) => lines.reduce((acc, l) => addLine(acc, l), prev));
-            // Verbal adds have no card feedback — open the bag to confirm.
-            setCartOpen(true);
+            // Commit the add quietly — the animated header badge + the agent's
+            // one-line confirmation are the feedback. Never auto-open the
+            // drawer mid-conversation; the customer opens the bag themselves.
+            cartNow = lines.reduce((acc, l) => addLine(acc, l), cartNow);
+            setCart(cartNow);
           }
         }
+
+        // [[checkout_for:self|name]] — the customer told the agent who it's for in
+        // chat. Prefill the draft from the saved profile (REAL name + phone +
+        // address + city), exactly like the chooser chip, so the agent needn't ask
+        // for or guess the phone/name. Runs BEFORE order_set so a same-turn
+        // order_set (e.g. the date) layers on top of the prefill; syncs the
+        // post-add cart so the draft carries this turn's item too.
+        if (forParse.target) {
+          const synced = syncDraftCart(draftOrder, cartNow);
+          let res: PrefillResult = { draft: synced, summary: null };
+          if (forParse.target.toLowerCase() === "self") {
+            res = prefillForSelf(synced, checkoutProfile?.customer ?? null, displayName);
+          } else {
+            const r = checkoutProfile?.recipients.find(
+              (x) => x.name.trim().toLowerCase() === forParse.target!.toLowerCase(),
+            );
+            if (r) res = prefillForRecipient(synced, r, displayName);
+          }
+          setDraftOrder(res.draft);
+          setPrefillSummary(res.summary);
+        }
+
+        // Agent → draft: fill checkout fields the user gave in chat. Updater form
+        // so it builds on any checkout_for prefill committed just above.
+        if (orderParse.sets.length > 0) {
+          setDraftOrder((prev) =>
+            orderParse.sets.reduce(
+              (d, s) => setDraftField(d, s.field, s.value),
+              prev,
+            ),
+          );
+          setOrderError(null);
+        }
+
+        // The chooser card is only worth rendering when there's a SAVED option
+        // to tap (own profile or a saved recipient). A guest's chooser would
+        // show a lone "Someone new" chip — pure noise, since they must type the
+        // details anyway — so suppress it and let the agent's question carry.
+        const hasChooserOptions =
+          Boolean(checkoutProfile?.customer) ||
+          (checkoutProfile?.recipients.length ?? 0) > 0;
 
         // Replace raw with the fully cleaned text, drop the live activity
         // surface, and commit memory-recall chips, the "Who's this for?" chooser
@@ -440,7 +455,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           activities: [],
           streaming: false,
           recalls: recallParse.recalls,
-          showRecipientChooser: chooserParse.showChooser,
+          showRecipientChooser: chooserParse.showChooser && hasChooserOptions,
           showDeliveryCalendar: calendarParse.showCalendar,
           hideProducts: hideParse.hide,
         });

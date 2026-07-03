@@ -242,7 +242,10 @@ export function draftMissing(draft: DraftOrder): string[] {
   if (!draft.delivery.address.trim()) m.push("delivery address");
   if (!draft.delivery.city.trim()) m.push("delivery city");
   if (!draft.delivery.date.trim()) m.push("delivery date");
-  if (!draft.sender.name.trim()) m.push("your name (sender)");
+  // The sender ("from") is NOT a blocking field. On a self-order the sender is
+  // the recipient (you're sending to yourself), so it defaults to the recipient
+  // name at payload time (buildOrderPayload); in gifting it's prefilled from the
+  // signed-in shopper. Either way the customer is never asked for it here.
   return m;
 }
 
@@ -282,7 +285,13 @@ export function buildOrderPayload(draft: DraftOrder): Record<string, unknown> {
         ? { instructions: draft.delivery.instructions.trim() }
         : {}),
     },
-    sender: { name: draft.sender.name.trim(), anonymous: draft.sender.anonymous },
+    // Default the sender ("from") to the recipient on a self-order — the API
+    // needs a name, and sending to yourself means you are both. Gifting prefills
+    // the real shopper name upstream, so this fallback only bites self-orders.
+    sender: {
+      name: draft.sender.name.trim() || draft.recipient.name.trim(),
+      anonymous: draft.sender.anonymous,
+    },
     ...(draft.gift_message?.trim() ? { gift_message: draft.gift_message.trim() } : {}),
     currency: "LKR",
     response_format: "json",

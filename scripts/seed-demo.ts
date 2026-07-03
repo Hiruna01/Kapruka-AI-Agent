@@ -41,7 +41,15 @@ async function findDemoUserId(): Promise<string | null> {
 async function ensureDemoUser(): Promise<string> {
   const existing = await findDemoUserId();
   if (existing) {
-    console.log(`• Demo user already exists (${existing})`);
+    // Reset the password too, so the documented DEMO_PASSWORD always works
+    // even if the account predates it or was changed — keeps the seed
+    // fully idempotent ("run it and the demo login just works").
+    const { error } = await admin.auth.admin.updateUserById(existing, {
+      password: DEMO_PASSWORD,
+      email_confirm: true,
+    });
+    if (error) throw error;
+    console.log(`• Demo user already exists (${existing}) — password reset`);
     return existing;
   }
   const { data, error } = await admin.auth.admin.createUser({

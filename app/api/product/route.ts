@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { parseMessage, parseKaprukaResult } from "@/lib/mcp-parse";
 import { getProductDirect } from "@/lib/kapruka-mcp";
+import { cleanProductName } from "@/lib/products";
 import type { KaprukaProductDetail } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -43,6 +44,12 @@ const MCP_TOOLS: Anthropic.Beta.Messages.BetaMCPToolset[] = [
 
 type ProductRequest = { id?: unknown; name?: unknown };
 
+/** Repair upstream HTML junk in the detail's name (see cleanProductName). */
+function withCleanName(detail: KaprukaProductDetail | null): KaprukaProductDetail | null {
+  if (!detail || typeof detail.name !== "string") return detail;
+  return { ...detail, name: cleanProductName(detail.name) };
+}
+
 export async function POST(request: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
@@ -65,7 +72,7 @@ export async function POST(request: Request) {
   // ── Fast path: direct MCP lookup (no LLM) ──────────────────────────────
   try {
     const detail = await getProductDirect(id);
-    if (detail) return NextResponse.json({ detail });
+    if (detail) return NextResponse.json({ detail: withCleanName(detail) });
     // Reachable but no product found — no point invoking Claude for the same.
     console.warn(`[/api/product] direct lookup returned no detail for ${id}`);
     return NextResponse.json({ detail: null });
@@ -123,7 +130,7 @@ export async function POST(request: Request) {
 
     const detail = (match?.data as KaprukaProductDetail | undefined) ?? null;
 
-    return NextResponse.json({ detail });
+    return NextResponse.json({ detail: withCleanName(detail) });
   } catch (err) {
     if (err instanceof Anthropic.APIError) {
       console.error(`[/api/product] Anthropic error ${err.status}:`, err.message);

@@ -5,6 +5,31 @@ import type { CartLine } from "@/lib/cart";
 import type { KaprukaOrderResult, KaprukaPrice } from "@/lib/types";
 import { formatPrice } from "@/lib/types";
 
+const easeOut = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * The normalized data behind a pay-link docket — both pay-link surfaces (the
+ * checkout panel's success view and the in-chat card) adapt their own inputs
+ * to this shape and render the SAME `PayDocket`, so the two never drift.
+ */
+export interface PayDocketView {
+  url: string;
+  orderRef?: string | null;
+  /** Item lines with a pre-computed line total. */
+  items: { key: string; name: string; qty: number; detail?: string; lineTotal: KaprukaPrice }[];
+  /** One line: "For Amma · Kandy · Jul 6" (already joined). */
+  deliveryMeta?: string | null;
+  giftMessage?: string | null;
+  /** Real totals from create_order; null → a neutral "continue to pay" note. */
+  totals?: {
+    items: KaprukaPrice;
+    delivery: KaprukaPrice;
+    addons?: KaprukaPrice | null;
+    grand: KaprukaPrice;
+  } | null;
+  onEditOrder?: () => void;
+}
+
 interface PayLinkCalloutProps {
   url: string;
   result?: KaprukaOrderResult | null;
@@ -16,7 +41,59 @@ interface PayLinkCalloutProps {
   onEditOrder?: () => void;
 }
 
-const easeOut = [0.22, 1, 0.36, 1] as const;
+/**
+ * The checkout panel's pay-link success view — adapts the panel's raw inputs
+ * (cart lines + the create_order result) to the shared docket.
+ */
+export default function PayLinkCallout({
+  url,
+  result,
+  items = [],
+  recipientName,
+  deliveryCity,
+  deliveryDate,
+  giftMessage,
+  onEditOrder,
+}: PayLinkCalloutProps) {
+  const currency = result?.summary.currency ?? items[0]?.unitPrice.currency ?? "LKR";
+  const deliveryMeta = [
+    recipientName && `For ${recipientName}`,
+    deliveryCity,
+    formatDate(deliveryDate),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <PayDocket
+      view={{
+        url,
+        orderRef: result?.order_ref ?? null,
+        items: items.map((it) => ({
+          key: it.variantId,
+          name: it.name,
+          qty: it.qty,
+          detail: it.variantName || undefined,
+          lineTotal: multiply(it.unitPrice, it.qty),
+        })),
+        deliveryMeta: deliveryMeta || null,
+        giftMessage: giftMessage?.trim() || null,
+        totals: result
+          ? {
+              items: { amount: result.summary.items_total, currency },
+              delivery: { amount: result.summary.delivery_fee, currency },
+              addons:
+                result.summary.addons_total > 0
+                  ? { amount: result.summary.addons_total, currency }
+                  : null,
+              grand: { amount: result.summary.grand_total, currency },
+            }
+          : null,
+        onEditOrder,
+      }}
+    />
+  );
+}
 
 /**
  * "The docket on the thread" — the created-pay-link receipt, and the climax of
@@ -31,28 +108,12 @@ const easeOut = [0.22, 1, 0.36, 1] as const;
  * the thread draws itself once, sections stagger in behind it. Reduced motion
  * renders everything settled.
  */
-export default function PayLinkCallout({
-  url,
-  result,
-  items = [],
-  recipientName,
-  deliveryCity,
-  deliveryDate,
-  giftMessage,
-  onEditOrder,
-}: PayLinkCalloutProps) {
+export function PayDocket({ view }: { view: PayDocketView }) {
   const reduce = useReducedMotion();
-  const currency = result?.summary.currency ?? items[0]?.unitPrice.currency ?? "LKR";
-  const total = result
-    ? formatPrice({ amount: result.summary.grand_total, currency })
-    : null;
-  const deliveryMeta = [recipientName && `For ${recipientName}`, deliveryCity, formatDate(deliveryDate)]
-    .filter(Boolean)
-    .join(" · ");
-  const cleanGiftMessage = giftMessage?.trim();
+  const { url, orderRef, items, deliveryMeta, giftMessage, totals, onEditOrder } = view;
 
   const hasOrder = items.length > 0;
-  const hasDelivery = Boolean(deliveryMeta || cleanGiftMessage);
+  const hasDelivery = Boolean(deliveryMeta || giftMessage);
 
   const container: Variants = {
     hidden: {},
@@ -82,9 +143,9 @@ export default function PayLinkCallout({
           <p className="font-display text-body-lg font-semibold leading-tight text-ink">
             Pay link ready
           </p>
-          {result?.order_ref && (
+          {orderRef && (
             <p className="mt-1 font-mono text-micro tabular-nums text-muted-text">
-              Ref <span className="text-ink">{result.order_ref}</span>
+              Ref <span className="text-ink">{orderRef}</span>
             </p>
           )}
         </motion.header>
@@ -108,7 +169,7 @@ export default function PayLinkCallout({
                 <div className="flex flex-col gap-2">
                   {items.map((item) => (
                     <div
-                      key={item.variantId}
+                      key={item.key}
                       className="grid grid-cols-[1fr_auto] items-baseline gap-3"
                     >
                       <div className="min-w-0">
@@ -117,11 +178,11 @@ export default function PayLinkCallout({
                         </p>
                         <p className="mt-0.5 text-micro text-muted-text">
                           Qty {item.qty}
-                          {item.variantName ? ` · ${item.variantName}` : ""}
+                          {item.detail ? ` · ${item.detail}` : ""}
                         </p>
                       </div>
                       <span className="text-caption font-semibold tabular-nums text-ink">
-                        {formatPrice(multiply(item.unitPrice, item.qty))}
+                        {formatPrice(item.lineTotal)}
                       </span>
                     </div>
                   ))}
@@ -134,36 +195,29 @@ export default function PayLinkCallout({
                 {deliveryMeta && (
                   <p className="text-caption leading-snug text-ink">{deliveryMeta}</p>
                 )}
-                {cleanGiftMessage && (
+                {giftMessage && (
                   // The gift note — the docket's one flourish, set like a
                   // handwritten card (serif italic, a sanctioned serif moment).
                   <p className="mt-1.5 font-display text-caption italic leading-relaxed text-ink/80">
-                    &ldquo;{cleanGiftMessage}&rdquo;
+                    &ldquo;{giftMessage}&rdquo;
                   </p>
                 )}
               </ThreadSection>
             )}
 
             <ThreadSection label="Payment" row={row} emphasis>
-              {result ? (
+              {totals ? (
                 <div className="flex flex-col gap-1.5">
-                  <TotalRow
-                    label="Items"
-                    value={formatPrice({ amount: result.summary.items_total, currency })}
-                  />
-                  <TotalRow
-                    label="Delivery"
-                    value={formatPrice({ amount: result.summary.delivery_fee, currency })}
-                  />
-                  {result.summary.addons_total > 0 && (
-                    <TotalRow
-                      label="Add-ons"
-                      value={formatPrice({ amount: result.summary.addons_total, currency })}
-                    />
+                  <TotalRow label="Items" value={formatPrice(totals.items)} />
+                  <TotalRow label="Delivery" value={formatPrice(totals.delivery)} />
+                  {totals.addons && (
+                    <TotalRow label="Add-ons" value={formatPrice(totals.addons)} />
                   )}
                   <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-kapruka-line pt-2">
                     <span className="text-overline uppercase text-muted-text">Total</span>
-                    <span className="text-price tabular-nums text-ink">{total}</span>
+                    <span className="text-price tabular-nums text-ink">
+                      {formatPrice(totals.grand)}
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -247,7 +301,7 @@ function multiply(price: KaprukaPrice, qty: number): KaprukaPrice {
   return { amount: price.amount * qty, currency: price.currency };
 }
 
-function formatDate(value?: string): string | null {
+export function formatDate(value?: string): string | null {
   if (!value) return null;
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;

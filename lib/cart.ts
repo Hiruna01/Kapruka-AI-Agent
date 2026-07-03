@@ -1,5 +1,6 @@
 import type { KaprukaPrice, KaprukaProduct } from "@/lib/types";
 import { formatPrice } from "@/lib/types";
+import { cleanProductName } from "@/lib/products";
 
 /**
  * The shopping cart — pure, React-free logic. The cart is client-side state
@@ -76,7 +77,9 @@ export function lineFromProduct(p: KaprukaProduct): CartLineInput {
   return {
     variantId: p.id,
     productId: p.id,
-    name: p.name,
+    // Chat-delivered products arrive pre-cleaned, but products from other
+    // paths (/api/product panel adds) may still carry the feed's HTML junk.
+    name: cleanProductName(p.name),
     variantName: "",
     unitPrice: p.price,
     imageUrl: p.image_url,

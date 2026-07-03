@@ -44,6 +44,142 @@ export function parseHideProductsDirective(text: string): {
   return { hide, cleanedText };
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+//  Search-result trim
+//
+//  The Kapruka search engine (site AND MCP — same backend) is keyword-loose: a
+//  "blender" search returns potato ricers and veg choppers alongside actual
+//  blenders. The agent's prose already judges relevance, but the carousel used
+//  to render the raw list. This deterministic trim runs server-side in
+//  /api/chat BEFORE the tool_result is emitted to the client, so junk cards
+//  never render (and never flash). The MODEL still sees the full list (the
+//  connector feeds it server-side before we see the result) — only the cards
+//  and the <shown_products> ledger built from them are trimmed, which keeps
+//  on-screen positions consistent with what the customer sees.
+// ─────────────────────────────────────────────────────────────────────────
+
+/** Never trim below this many cards — when few results match the query tokens
+ *  by name, the naming is probably just unlike the query (synonyms), so show
+ *  everything and let the agent's judgment / [[hide_products]] handle it. */
+const TRIM_MIN_KEEP = 3;
+
+// Filler that carries no product meaning if it survives into a query.
+const QUERY_STOPWORDS = new Set([
+  "a", "an", "the", "for", "and", "or", "of", "in", "on", "to", "with",
+  "under", "below", "over", "rs", "lkr", "new", "best", "cheap", "good",
+  "nice", "gift", "gifts", "set",
+]);
+
+/** Core lowercase tokens of a search query (filler and 1-char noise dropped). */
+function queryTokens(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2 && !QUERY_STOPWORDS.has(t));
+}
+
+/** True when a product name contains any query token (plural-tolerant both ways). */
+function nameMatchesQuery(name: string, tokens: string[]): boolean {
+  const n = name.toLowerCase();
+  return tokens.some((t) => {
+    if (n.includes(t)) return true; // "blender" ⊂ "hand blenders"
+    const singular = t.endsWith("s") ? t.slice(0, -1) : null;
+    return singular !== null && singular.length >= 2 && n.includes(singular); // "biscuits" → "biscuit"
+  });
+}
+
+/**
+ * Trim a `kapruka_search_products` payload to the results whose NAME matches
+ * the query, so the carousel shows only plausible matches. Conservative by
+ * design: returns the payload UNTOUCHED when the query yields no usable tokens,
+ * the list is already small, nothing would be dropped, or fewer than
+ * TRIM_MIN_KEEP results would survive (synonym-named products must not be
+ * over-filtered — the agent + [[hide_products]] remain the backstop there).
+ * Never mutates the input. Pure + client-safe.
+ */
+export function trimSearchResults(query: unknown, data: unknown): unknown {
+  if (typeof query !== "string" || !data || typeof data !== "object") return data;
+  const results = (data as { results?: unknown }).results;
+  if (!Array.isArray(results) || results.length <= TRIM_MIN_KEEP) return data;
+  const tokens = queryTokens(query);
+  if (tokens.length === 0) return data;
+  const kept = results.filter((r) => {
+    const name = (r as { name?: unknown } | null)?.name;
+    return typeof name === "string" && nameMatchesQuery(name, tokens);
+  });
+  if (kept.length < TRIM_MIN_KEEP || kept.length === results.length) return data;
+  return { ...(data as Record<string, unknown>), results: kept };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Product-name cleanup
+//
+//  Catalogue names arrive with HTML junk baked in UPSTREAM (Kapruka's own
+//  feed): intact numeric entities ("&#233;"), MANGLED entities where the "&"
+//  was swapped for an "n" before it reached the MCP ("Nescafn#201; Classic"
+//  — originally "Nescaf&#201;" = "Nescafé"; probed live), and backticks
+//  standing in for apostrophes ("Coffee Lover`s"). Repaired at the edges so
+//  cards, cart lines, the ledger and order history all read clean. Surgical:
+//  only the tight patterns below — never general text rewriting.
+// ─────────────────────────────────────────────────────────────────────────
+
+/** Decode one numeric codepoint, dropping controls/invalids instead of throwing. */
+function safeChar(code: number): string {
+  if (!Number.isFinite(code) || code < 32 || code > 0x10ffff) return "";
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return "";
+  }
+}
+
+/** Repair the known HTML junk in a catalogue product name. */
+export function cleanProductName(name: string): string {
+  return name
+    // Intact entities: &#201; / &#xE9; / the common named few.
+    .replace(/&#(\d{2,5});/g, (_, d: string) => safeChar(Number(d)))
+    .replace(/&#x([0-9a-f]{2,5});/gi, (_, h: string) => safeChar(parseInt(h, 16)))
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    // The observed upstream mangle: "&" became "n" ("Nescafn#201;" → "Nescafé").
+    // The "n#NNN;" shape glued into a word never occurs in real product copy.
+    .replace(/n#(\d{2,4});/gi, (_, d: string) => safeChar(Number(d)))
+    // Feed uses backticks as apostrophes ("Kid`s", "Lover`s").
+    .replace(/`/g, "'")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/**
+ * Clean the product name(s) inside a search / get_product tool payload before
+ * it reaches the client (cards, cart, ledger). Non-mutating; anything that
+ * isn't the expected shape passes through untouched.
+ */
+export function cleanResultNames(toolName: string, data: unknown): unknown {
+  if (!data || typeof data !== "object") return data;
+  if (toolName === SEARCH_TOOL) {
+    const results = (data as { results?: unknown }).results;
+    if (!Array.isArray(results)) return data;
+    return {
+      ...(data as Record<string, unknown>),
+      results: results.map((r) => {
+        const name = (r as { name?: unknown } | null)?.name;
+        return typeof name === "string"
+          ? { ...(r as Record<string, unknown>), name: cleanProductName(name) }
+          : r;
+      }),
+    };
+  }
+  if (toolName === DETAIL_TOOL) {
+    const name = (data as { name?: unknown }).name;
+    if (typeof name !== "string") return data;
+    return { ...(data as Record<string, unknown>), name: cleanProductName(name) };
+  }
+  return data;
+}
+
 /** Minimal runtime guard — trusts the confirmed shape, drops anything missing the essentials. */
 function isProduct(value: unknown): value is KaprukaProduct {
   if (!value || typeof value !== "object") return false;
