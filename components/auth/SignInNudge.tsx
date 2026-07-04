@@ -24,8 +24,11 @@ export default function SignInNudge({ hold = false }: { hold?: boolean }) {
     if (hold || !enabled || loading || user) return;
     if (typeof window === "undefined") return;
     if (window.localStorage.getItem(DISMISS_KEY)) return;
-    // Let the shell settle before sliding it in.
-    const t = window.setTimeout(() => setVisible(true), 2600);
+    // Let the shell settle before sliding it in. On mobile the timer only
+    // starts once the intro sheet is dismissed (via `hold`), so give a longer
+    // breather — one interruption per screen, not two back-to-back.
+    const delay = window.matchMedia("(min-width: 640px)").matches ? 2600 : 8000;
+    const t = window.setTimeout(() => setVisible(true), delay);
     return () => window.clearTimeout(t);
   }, [hold, enabled, loading, user]);
 
@@ -53,7 +56,10 @@ export default function SignInNudge({ hold = false }: { hold?: boolean }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-auto fixed bottom-24 left-1/2 z-[60] w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 sm:bottom-28"
+            // Centered via inset-x + mx-auto (NOT translate-x): Framer's `y`
+            // tween writes an inline transform that would clobber a class-based
+            // -translate-x-1/2, leaving the card anchored at left:50% offscreen.
+            className="pointer-events-auto fixed inset-x-4 bottom-24 z-[60] mx-auto w-[min(24rem,calc(100vw-2rem))] sm:bottom-28"
           >
             <div className="flex items-start gap-3 rounded-2xl border border-kapruka-line bg-kapruka-card/95 p-4 shadow-lift backdrop-blur-xl">
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-kapruka-purple-soft text-kapruka-purple">
@@ -99,7 +105,7 @@ export default function SignInNudge({ hold = false }: { hold?: boolean }) {
                 type="button"
                 onClick={dismiss}
                 aria-label="Dismiss"
-                className="shrink-0 rounded-full p-1 text-ink-faint transition-colors hover:bg-kapruka-card-muted hover:text-ink"
+                className="-m-1 shrink-0 rounded-full p-2 text-ink-faint transition-colors hover:bg-kapruka-card-muted hover:text-ink"
               >
                 <svg
                   viewBox="0 0 24 24"

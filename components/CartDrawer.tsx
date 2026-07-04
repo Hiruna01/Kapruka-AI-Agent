@@ -58,8 +58,13 @@ export default function CartDrawer({
             aria-label="Shopping bag"
             className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] flex-col rounded-t-3xl bg-kapruka-card shadow-lift sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[26rem] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-3xl"
           >
+            {/* Grabber — the sheet affordance, mobile only (side panel from sm:). */}
+            <div aria-hidden className="flex shrink-0 justify-center pt-2.5 sm:hidden">
+              <span className="h-1 w-9 rounded-full bg-kapruka-line" />
+            </div>
+
             {/* Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-kapruka-line px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-kapruka-line px-5 py-3.5 sm:py-4">
               <div className="flex items-center gap-2.5">
                 <h2 className="font-display text-heading text-ink">Your bag</h2>
                 {count > 0 && (
@@ -107,7 +112,7 @@ export default function CartDrawer({
                 </ul>
 
                 {/* Footer */}
-                <div className="shrink-0 space-y-3 border-t border-kapruka-line bg-kapruka-card px-5 py-4">
+                <div className="shrink-0 space-y-3 border-t border-kapruka-line bg-kapruka-card px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-4 sm:pb-4">
                   <div className="flex items-baseline justify-between">
                     <span className="text-caption text-muted-text">
                       Subtotal

@@ -143,7 +143,10 @@ function ModeChip({ mode }: { mode: ConciergeMode }) {
           </>
         )}
       </svg>
-      <span className="overflow-hidden">
+      {/* Below ~380px the quiet self-shopping label collapses to icon-only so
+          brand + chip + cart never crowd; the gifting label always shows —
+          the mode flip is the moment worth the space. */}
+      <span className={`overflow-hidden ${gifting ? "" : "hidden min-[380px]:block"}`}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
             key={mode}

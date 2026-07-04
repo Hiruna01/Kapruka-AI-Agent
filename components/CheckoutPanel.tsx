@@ -36,6 +36,11 @@ interface CheckoutPanelProps {
   /** What a one-tap prefill filled (e.g. "Prefilled Amma's name, phone, address").
    *  Null when nothing was prefilled. Drives the "🧠 Prefilled …" chip. */
   prefillSummary?: string | null;
+  /** True when the signed-in shopper has saved defaults worth filling into this
+   *  order (drives the "Use my saved details" button). */
+  canUseSavedInfo?: boolean;
+  /** Fill the form from the shopper's saved profile (name/phone/address/city). */
+  onUseSavedInfo?: () => void;
   submitting: boolean;
   result: KaprukaOrderResult | null;
   orderError: OrderError | null;
@@ -61,6 +66,8 @@ export default function CheckoutPanel({
   currency,
   deliveryFee,
   prefillSummary,
+  canUseSavedInfo,
+  onUseSavedInfo,
   submitting,
   result,
   orderError,
@@ -108,6 +115,15 @@ export default function CheckoutPanel({
 
   const productIdForDelivery = cart[0]?.variantId;
 
+  // Offer the "use my saved details" button only when there's saved data AND at
+  // least one of the fields it fills is still blank — no point once it's all in.
+  const someFieldEmpty =
+    !draft.recipient.name.trim() ||
+    !draft.recipient.phone.trim() ||
+    !draft.delivery.address.trim() ||
+    !draft.delivery.city.trim();
+  const showSavedInfo = Boolean(canUseSavedInfo && onUseSavedInfo && someFieldEmpty);
+
   return (
     <AnimatePresence>
       {open && (
@@ -129,8 +145,13 @@ export default function CheckoutPanel({
             aria-label="Checkout"
             className="fixed inset-x-0 bottom-0 z-[60] flex max-h-[92vh] flex-col rounded-t-3xl bg-kapruka-card shadow-lift sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[31rem] sm:max-w-[96vw] sm:rounded-none sm:rounded-l-3xl"
           >
+            {/* Grabber — the sheet affordance, mobile only (side panel from sm:). */}
+            <div aria-hidden className="flex shrink-0 justify-center pt-2.5 sm:hidden">
+              <span className="h-1 w-9 rounded-full bg-kapruka-line" />
+            </div>
+
             {/* Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-kapruka-line px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-kapruka-line px-5 py-3.5 sm:py-4">
               <h2 className="font-display text-heading text-ink">Checkout</h2>
               <button
                 type="button"
@@ -157,6 +178,38 @@ export default function CheckoutPanel({
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-kapruka-purple-soft px-3 py-1 text-caption font-medium text-kapruka-purple">
                       🧠 {prefillSummary}
                     </span>
+                  )}
+
+                  {/* One-tap: fill the whole form from the shopper's saved profile.
+                      Purple (interactive control) — gold stays reserved for the
+                      pay CTA. Hides once every field it fills is present. */}
+                  {showSavedInfo && (
+                    <motion.button
+                      type="button"
+                      onClick={onUseSavedInfo}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, ease: easeOut }}
+                      className="group flex w-full items-center gap-3 rounded-2xl border border-kapruka-purple/25 bg-kapruka-purple-soft/50 px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:border-kapruka-purple/40 hover:bg-kapruka-purple-soft hover:shadow-soft"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-kapruka-purple text-on-purple">
+                        <BoltIcon />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-caption font-semibold text-ink">
+                          Use my saved details
+                        </span>
+                        <span className="block text-[0.72rem] text-muted-text">
+                          Fill your name, phone, address &amp; city
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden
+                        className="text-kapruka-purple transition-transform group-hover:translate-x-0.5"
+                      >
+                        <ArrowIcon />
+                      </span>
+                    </motion.button>
                   )}
 
                   {/* Items */}
@@ -363,7 +416,7 @@ export default function CheckoutPanel({
                 </div>
 
                 {/* Footer: totals + confirmation gate */}
-                <div className="shrink-0 space-y-3 border-t border-kapruka-line bg-kapruka-card px-5 py-4">
+                <div className="shrink-0 space-y-3 border-t border-kapruka-line bg-kapruka-card px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-4 sm:pb-4">
                   <div className="space-y-1">
                     <Row label="Subtotal" value={formatPrice({ amount: subtotal, currency })} />
                     <Row
@@ -543,6 +596,22 @@ function CloseIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+function BoltIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M13 2L4.5 13.5H11l-1 8.5 8.5-11.5H12l1-8.5z" />
+    </svg>
+  );
+}
+
+function ArrowIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14M13 6l6 6-6 6" />
     </svg>
   );
 }

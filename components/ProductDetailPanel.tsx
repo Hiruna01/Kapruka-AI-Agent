@@ -97,7 +97,8 @@ interface ProductDetailPanelProps {
  * immediately from the `preview` (name, image, price, rating — already in state
  * from the search), then fills in the heavy fields (description, variants) once
  * /api/product resolves, so there's no blank-skeleton wait. On `lg` it sits
- * in-flow beside the chat; below that it slides in as an overlay drawer.
+ * in-flow beside the chat; below that it rises as a bottom sheet (matching the
+ * cart/checkout grammar) with the Add-to-bag bar pinned within thumb reach.
  *
  * Real data only: description is the product's own field (never `summary`), the
  * weight selector is built from the product's `variants`, and the price tracks
@@ -127,19 +128,24 @@ export default function ProductDetailPanel({
       />
 
       <motion.aside
-        initial={{ opacity: 0, x: 36 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: 36 }}
+        initial={{ opacity: 0, y: 36 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 36 }}
         transition={{ duration: 0.35, ease: easeOut }}
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[26rem] p-3 lg:static lg:z-auto lg:w-[25.5rem] lg:max-w-none lg:shrink-0 lg:p-4 lg:pl-0"
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full lg:static lg:z-auto lg:max-h-none lg:w-[25.5rem] lg:shrink-0 lg:p-4 lg:pl-0"
       >
-        <div className="kap-card relative flex flex-1 flex-col overflow-hidden rounded-[1.4rem] shadow-lift">
+        <div className="kap-card relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-3xl shadow-lift lg:rounded-[1.4rem]">
+          {/* Grabber — the sheet affordance, mobile/tablet only. */}
+          <div aria-hidden className="flex shrink-0 justify-center pt-2.5 lg:hidden">
+            <span className="h-1 w-9 rounded-full bg-kapruka-line" />
+          </div>
+
           {/* Close */}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close details"
-            className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-kapruka-card/90 text-ink shadow-soft backdrop-blur transition-colors hover:bg-kapruka-card"
+            className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-kapruka-card/90 text-ink shadow-soft backdrop-blur transition-colors hover:bg-kapruka-card"
           >
             <svg
               viewBox="0 0 24 24"
@@ -376,8 +382,9 @@ function DetailBody({
         </div>
       </div>
 
-      {/* Add to bag — commits the selected variant to the cart. */}
-      <div className="border-t border-kapruka-line bg-kapruka-card p-4">
+      {/* Add to bag — commits the selected variant to the cart. Safe-area
+          padding: on mobile this footer sits on the home-indicator edge. */}
+      <div className="border-t border-kapruka-line bg-kapruka-card p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] lg:pb-4">
         <button
           type="button"
           disabled={!canAdd}

@@ -205,29 +205,54 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   const viewedProducts = useRef<KaprukaProduct[]>([]);
 
   // Magic Checkout: load the saved profile (own defaults + saved recipients) so
-  // the "Who's this for?" chips and one-tap prefill have data. Re-fetched when
-  // auth changes; the shopper's display name is folded into `customer.name`.
-  useEffect(() => {
-    let cancelled = false;
+  // the "Who's this for?" chips and one-tap prefill have data. Monotonic request
+  // id guards against a slow response clobbering a newer one.
+  const profileReq = useRef(0);
+  // Fetches the latest saved profile, updates state, AND returns it — so a
+  // click handler can prefill from the fresh result directly, never trusting
+  // (possibly stale) `checkoutProfile` state. Returns null only on failure.
+  const refreshCheckoutProfile = useCallback(async (): Promise<CheckoutProfile | null> => {
+    const reqId = ++profileReq.current;
     const headers: Record<string, string> = {
       "x-kapruka-session": getClientSessionId(),
     };
     if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
-    fetch("/api/memory", { headers })
-      .then((r) => (r.ok ? (r.json() as Promise<CheckoutProfile>) : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const customer =
-          data.customer || displayName
-            ? { ...(data.customer ?? {}), name: data.customer?.name || displayName || undefined }
-            : null;
-        setCheckoutProfile({ customer, recipients: data.recipients ?? [] });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const r = await fetch("/api/memory", { headers });
+      if (!r.ok) return null;
+      const data = (await r.json()) as CheckoutProfile;
+      const customer =
+        data.customer || displayName
+          ? { ...(data.customer ?? {}), name: data.customer?.name || displayName || undefined }
+          : null;
+      const profile: CheckoutProfile = { customer, recipients: data.recipients ?? [] };
+      if (profileReq.current === reqId) setCheckoutProfile(profile); // newest wins for state
+      return profile;
+    } catch {
+      /* prefill is enrichment — never a hard dependency */
+      return null;
+    }
   }, [session, displayName]);
+
+  // Re-fetched when auth changes; the shopper's display name is folded into
+  // `customer.name`. Also refreshed when checkout opens and after an order (see
+  // below) so a same-session save-back — which writes address/city to the DB —
+  // is reflected in the NEXT checkout without a page reload.
+  useEffect(() => {
+    void refreshCheckoutProfile();
+  }, [refreshCheckoutProfile]);
+
+  // Refresh when the checkout panel opens — picks up any address/city saved
+  // earlier this session, so "Use my saved details" always has the latest.
+  useEffect(() => {
+    if (checkoutOpen) void refreshCheckoutProfile();
+  }, [checkoutOpen, refreshCheckoutProfile]);
+
+  // Refresh after a successful order — save-back (awaited server-side) has just
+  // written the shopper's address/city, so the next checkout is one-tap.
+  useEffect(() => {
+    if (orderResult) void refreshCheckoutProfile();
+  }, [orderResult, refreshCheckoutProfile]);
 
   const sendMessage = useCallback(
     async (text: string, opts?: SendOptions) => {
@@ -715,6 +740,31 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
       return draft;
     },
     [cart, draftOrder],
+  );
+
+  // Panel button: fill the whole form from the shopper's saved profile in one
+  // tap (the manual-panel twin of the "For me" chip). FETCHES the latest profile
+  // at click time so a profile edited/saved this session (address/city land only
+  // at checkout save-back) is never missed — then prefills the current draft in
+  // place. Doesn't open/close anything or message the agent.
+  const handleUseSavedInfo = useCallback(async () => {
+    const profile = (await refreshCheckoutProfile()) ?? checkoutProfile;
+    const { draft, summary } = prefillForSelf(
+      draftOrder,
+      profile?.customer ?? null,
+      displayName,
+    );
+    setDraftOrder(draft);
+    setPrefillSummary(summary);
+  }, [draftOrder, checkoutProfile, displayName, refreshCheckoutProfile]);
+
+  // The button is offered only when the signed-in shopper actually has saved
+  // delivery details on file (name-only isn't worth a button).
+  const hasSavedInfo = Boolean(
+    checkoutProfile?.customer &&
+      (checkoutProfile.customer.default_address ||
+        checkoutProfile.customer.default_city ||
+        checkoutProfile.customer.default_phone),
   );
 
   // Open checkout from the cart drawer — seed only the SENDER from the shopper's
@@ -1321,6 +1371,8 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         currency={cart[0]?.unitPrice.currency ?? "LKR"}
         deliveryFee={deliveryFee}
         prefillSummary={prefillSummary}
+        canUseSavedInfo={hasSavedInfo}
+        onUseSavedInfo={handleUseSavedInfo}
         submitting={orderSubmitting}
         result={orderResult}
         orderError={orderError}

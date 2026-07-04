@@ -732,7 +732,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
     : "What can I help you find today?";
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center py-7 text-center sm:py-14">
+    <div className="flex flex-1 flex-col items-center justify-center py-6 text-center sm:py-14">
       {/* Brand crest — the logo on a quiet breathe (the hero's ONE ambient
           motion), ringed by a hairline of gold. No halo, no sparkles: the
           restraint is the premium move. */}
@@ -742,7 +742,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         transition={{ duration: 0.6, ease: easeOut }}
         className="relative flex items-center justify-center"
       >
-        <BrandMark className="kp-breathe h-[5.4rem] w-[5.4rem] rounded-full shadow-lift ring-1 ring-kapruka-gold/50 sm:h-[5.6rem] sm:w-[5.6rem]" />
+        <BrandMark className="kp-breathe h-[4.4rem] w-[4.4rem] rounded-full shadow-lift ring-1 ring-kapruka-gold/50 sm:h-[5.6rem] sm:w-[5.6rem]" />
       </motion.div>
 
       {/* Eyebrow — the brand name, quiet purple, spaced */}
@@ -750,7 +750,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
-        className="mt-5 text-overline uppercase tracking-[0.22em] text-kapruka-purple/70"
+        className="mt-4 text-overline uppercase tracking-[0.22em] text-kapruka-purple/70 sm:mt-5"
       >
         Kapruka Concierge
       </motion.span>
@@ -759,7 +759,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.12, ease: easeOut }}
-        className="mt-3 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink"
+        className="mt-2 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink sm:mt-3"
       >
         <CyclingGreeting name={firstName} />
       </motion.h2>
@@ -769,25 +769,29 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.18, ease: easeOut }}
-        className="mt-3 max-w-[22rem] text-balance font-display text-subheading text-ink/85 sm:max-w-md sm:text-heading sm:font-medium"
+        className="mt-2 max-w-[22rem] text-balance font-display text-subheading text-ink/85 sm:mt-3 sm:max-w-md sm:text-heading sm:font-medium"
       >
         {question}
       </motion.p>
 
       {/* The gold thread's first appearance — draws itself once, on arrival. */}
-      <SectionRule className="mt-5 h-px w-20" delay={0.3} />
+      <SectionRule className="mt-4 h-px w-20 sm:mt-5" delay={0.3} />
 
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.28, ease: easeOut }}
-        className="mt-4 max-w-[21rem] text-balance text-body leading-relaxed text-ink/75 sm:max-w-sm"
+        // Hidden on mobile — the sub-question already frames the app, and the
+        // vertical budget goes to keeping all four entry tiles above the fold.
+        className="mt-4 hidden max-w-[21rem] text-balance text-body leading-relaxed text-ink/75 sm:block sm:max-w-sm"
       >
         Gifts, flowers, cakes and more — from Kapruka, Sri Lanka&rsquo;s largest
         online store.
       </motion.p>
 
-      <div className="mt-7 grid w-full max-w-xl grid-cols-1 gap-3 sm:mt-8 sm:grid-cols-2">
+      {/* Entry tiles — a compact 2×2 grid on mobile (all four visible at a
+          glance), the roomier horizontal cards from sm: up. */}
+      <div className="mt-6 grid w-full max-w-xl grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
         {suggestions.map((s, i) => (
           <motion.button
             key={s.text}
@@ -796,20 +800,20 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.34 + i * 0.07, ease: easeOut }}
-            className="group relative flex items-center gap-4 rounded-2xl border border-kapruka-line bg-kapruka-card p-4 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-purple/30 hover:shadow-lift"
+            className="group relative flex flex-col items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card p-3.5 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-purple/30 hover:shadow-lift sm:flex-row sm:items-center sm:gap-4 sm:p-4"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple-soft text-kapruka-purple transition-colors duration-300">
-              <s.Icon className="h-5 w-5" />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple-soft text-kapruka-purple transition-colors duration-300 sm:h-11 sm:w-11">
+              <s.Icon className="h-[1.15rem] w-[1.15rem] sm:h-5 sm:w-5" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-overline uppercase text-kapruka-purple/70">
                 {s.eyebrow}
               </span>
-              <span className="mt-0.5 block text-body leading-snug text-ink">
+              <span className="mt-0.5 block text-caption leading-snug text-ink sm:text-body">
                 {s.text}
               </span>
             </span>
-            <ArrowIcon className="h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:text-kapruka-purple group-hover:opacity-100" />
+            <ArrowIcon className="hidden h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:text-kapruka-purple group-hover:opacity-100 sm:block" />
           </motion.button>
         ))}
       </div>
@@ -819,7 +823,9 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.62, ease: easeOut }}
-        className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-caption text-muted-text"
+        // Hidden on mobile — it wrapped to two cluttered lines; the intro modal
+        // carries the trust story on small screens.
+        className="mt-7 hidden flex-wrap items-center justify-center gap-x-5 gap-y-2 text-caption text-muted-text sm:flex"
       >
         <span className="inline-flex items-center gap-1.5">
           <TruckIcon className="h-3.5 w-3.5 text-kapruka-purple/60" />

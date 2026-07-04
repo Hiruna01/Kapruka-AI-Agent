@@ -269,6 +269,23 @@ See `info.md` for a full file-by-file walkthrough. In short — **the agent loop
   panel keeps an editable sender field for signing a gift. System prompt: the agent never asks for a sender
   name (self → app fills it; gifting → prefilled), only touching `sender.name`/`anonymous` if the customer
   volunteers how to sign. Fixes the old dead-end where a self-order stalled on "Still needed: your name (sender)".
+  **"Use my saved details" button (manual panel):** a premium one-tap prefill at the top of the form —
+  lavender-soft card (`bg-kapruka-purple-soft`, 2xl radius) with a solid-purple bolt medallion, two-line label,
+  hover-slide arrow (purple = interactive, gold stays the pay CTA). Props `canUseSavedInfo`/`onUseSavedInfo`
+  on `CheckoutPanel`; `ChatContainer.handleUseSavedInfo` runs the SAME `prefillForSelf` as the "For me" chip on
+  the current draft (name/phone/address/city + sender), sets the `prefillSummary` chip, doesn't open/close or
+  message the agent. Shown only when the signed-in shopper has a saved `default_address`/`default_city`/
+  `default_phone` (`hasSavedInfo`) AND at least one target field is still blank (`someFieldEmpty`) — hides once
+  filled. Verified live (demo Nuwan/Kandy): tap → all fields fill, "✓ Kandy — deliverable" auto-resolves.
+  **`checkoutProfile` is kept FRESH:** `refreshCheckoutProfile` (race-guarded by a monotonic `profileReq` ref)
+  **returns** the fetched profile AND updates state; it refetches `GET /api/memory` on auth change, when the panel
+  opens, and after a successful order (`orderResult` set — `/api/order` awaits `saveCheckoutProfile` before
+  responding, so the just-saved address/city are committed). **The button handler `handleUseSavedInfo` is async and
+  fetches at CLICK time**, prefilling from the returned profile directly — so it NEVER trusts possibly-stale
+  `checkoutProfile` state (the definitive fix). Fixes same-session staleness: address/city are saved only at
+  checkout save-back (registration saves name+phone only), so a client that loaded the profile before the address
+  existed used to prefill just name+phone; now the click always pulls the latest DB row. Verified live: DB probe
+  confirmed the row has address+city → click fires fresh `/api/memory` → all four fields fill + city auto-resolves.
 - **Delivery** (`DeliveryDatePicker`, `/api/delivery`, `lib/delivery.ts`): themed calendar, past dates
   disabled (Asia/Colombo), validates via `check_delivery`, honest fee / perishable warning. Today's Colombo
   date is injected into the chat system prompt (a 2nd block AFTER the cache breakpoint) so the agent resolves

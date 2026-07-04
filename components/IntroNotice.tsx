@@ -91,7 +91,7 @@ export default function IntroNotice({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -113,14 +113,22 @@ export default function IntroNotice({
             animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.3, ease: EASE }}
-            className="scroll-soft relative z-10 max-h-[90vh] w-full max-w-[28rem] overflow-y-auto rounded-3xl border border-kapruka-line bg-kapruka-card p-6 shadow-lift sm:p-7"
+            // Mobile = a bottom sheet (matching the cart/checkout grammar) with
+            // the CTA pinned in a footer so "Start shopping" is never below the
+            // fold; sm:+ = the centered card. Only the middle section scrolls.
+            className="relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-kapruka-line bg-kapruka-card shadow-lift sm:max-h-[90vh] sm:max-w-[28rem] sm:rounded-3xl"
           >
+            {/* Grabber — the sheet affordance, mobile only. */}
+            <div aria-hidden className="flex shrink-0 justify-center pt-2.5 sm:hidden">
+              <span className="h-1 w-9 rounded-full bg-kapruka-line" />
+            </div>
+
             {/* Close X */}
             <button
               type="button"
               onClick={onClose}
               aria-label="Dismiss"
-              className="absolute right-4 top-4 rounded-full p-1.5 text-ink-faint transition-colors hover:bg-kapruka-card-muted hover:text-ink"
+              className="absolute right-3 top-3 z-10 rounded-full p-2.5 text-ink-faint transition-colors hover:bg-kapruka-card-muted hover:text-ink"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -136,6 +144,10 @@ export default function IntroNotice({
               </svg>
             </button>
 
+            {/* Scrollable middle — header, features, disclaimer. On a normal
+                phone nothing actually scrolls; this is the safety valve for
+                short viewports. */}
+            <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-4 sm:px-7 sm:pt-7">
             {/* Brand header — circular crest with a hairline gold ring. */}
             <div className="flex flex-col items-center text-center">
               <div className="relative">
@@ -158,7 +170,7 @@ export default function IntroNotice({
             </div>
 
             {/* Features */}
-            <ul className="mt-6 flex flex-col gap-3.5">
+            <ul className="mt-5 flex flex-col gap-3 sm:mt-6 sm:gap-3.5">
               {FEATURES.map((f) => (
                 <li key={f.title} className="flex items-start gap-3">
                   <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-kapruka-purple-soft text-kapruka-purple">
@@ -177,22 +189,26 @@ export default function IntroNotice({
             </ul>
 
             {/* Demo-phase disclaimer — quiet neutral strip. */}
-            <div className="mt-6 flex items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-3">
+            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-3 sm:mt-6">
               <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-text" />
               <p className="text-[0.8rem] leading-snug text-muted-text">
                 <span className="font-semibold text-ink">Demo preview.</span> Orders
                 are test-mode only — no real payment is taken and nothing ships.
               </p>
             </div>
+            </div>
 
-            <button
-              type="button"
-              autoFocus
-              onClick={onClose}
-              className="mt-6 w-full rounded-xl bg-kapruka-purple py-3 text-caption font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover"
-            >
-              Start shopping
-            </button>
+            {/* Pinned footer — the CTA never scrolls out of reach. */}
+            <div className="shrink-0 border-t border-kapruka-line/70 px-6 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-4 sm:px-7 sm:pb-6">
+              <button
+                type="button"
+                autoFocus
+                onClick={onClose}
+                className="w-full rounded-xl bg-kapruka-purple py-3 text-caption font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover"
+              >
+                Start shopping
+              </button>
+            </div>
           </motion.div>
         </motion.div>
       )}

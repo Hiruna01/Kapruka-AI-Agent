@@ -99,7 +99,9 @@ export default function MessageInput({
       <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 sm:px-6 sm:pb-[calc(env(safe-area-inset-bottom)+0.875rem)] sm:pt-3.5">
         {/* Welcome-only quick prompts — a fast on-ramp above the composer. */}
         {showSuggestions && (
-          <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto sm:flex-wrap sm:justify-center sm:overflow-visible">
+          // Hidden on mobile: the hero's entry tiles cover the same intents, and
+          // a horizontally-clipped chip row read as broken on small screens.
+          <div className="mb-3 hidden flex-wrap justify-center gap-2 sm:flex">
             {QUICK_CHIPS.map((chip) => (
               <button
                 key={chip}
