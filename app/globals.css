@@ -75,6 +75,13 @@ body {
     font-feature-settings: "ss01";
   }
 
+  /* Fraunces' hand-set character — a touch of WONK (angled stems) + softness,
+     sanctioned in ONE place: the welcome greeting. Everywhere else the display
+     face renders at its quiet defaults. */
+  .kap-wonk {
+    font-variation-settings: "WONK" 1, "SOFT" 60;
+  }
+
   /* Universal keyboard focus — one visible ring for every interactive element,
      so no control ships without it. Mouse clicks stay clean (focus-visible). */
   :where(button, [role="button"], a, input, textarea, select, summary):focus-visible {

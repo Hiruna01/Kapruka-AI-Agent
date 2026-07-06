@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { useEffect, useState } from "react";
 import type { CartLine } from "@/lib/cart";
 import type { KaprukaCurrency, KaprukaOrderResult } from "@/lib/types";
@@ -80,6 +80,8 @@ export default function CheckoutPanel({
 }: CheckoutPanelProps) {
   const [cityMatches, setCityMatches] = useState<DeliveryCity[]>([]);
   const [cityFocused, setCityFocused] = useState(false);
+  // Drag-to-dismiss (mobile sheet) — drag can only start from the grabber.
+  const dragControls = useDragControls();
 
   // Debounced server-side city search — the MCP needs a query (no full list),
   // so we look up matches as the user types.
@@ -136,17 +138,30 @@ export default function CheckoutPanel({
             className="fixed inset-0 z-[60] bg-kapruka-purple-deep/30 backdrop-blur-sm"
           />
           <motion.aside
-            initial={{ opacity: 0, x: "100%" }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: "100%" }}
+            initial={{ opacity: 0, y: 36 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 36 }}
             transition={{ duration: 0.35, ease: easeOut }}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.5 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 100 || info.velocity.y > 600) onClose();
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Checkout"
             className="fixed inset-x-0 bottom-0 z-[60] flex max-h-[92vh] flex-col rounded-t-3xl bg-kapruka-card shadow-lift sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[31rem] sm:max-w-[96vw] sm:rounded-none sm:rounded-l-3xl"
           >
-            {/* Grabber — the sheet affordance, mobile only (side panel from sm:). */}
-            <div aria-hidden className="flex shrink-0 justify-center pt-2.5 sm:hidden">
+            {/* Grabber — a REAL handle: drag down to dismiss (mobile only;
+                side panel from sm:). touch-none keeps the gesture off the page. */}
+            <div
+              aria-hidden
+              onPointerDown={(e) => dragControls.start(e)}
+              className="flex shrink-0 cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing sm:hidden"
+            >
               <span className="h-1 w-9 rounded-full bg-kapruka-line" />
             </div>
 
@@ -175,8 +190,14 @@ export default function CheckoutPanel({
               <>
                 <div className="scroll-soft flex-1 space-y-6 overflow-y-auto px-5 py-5">
                   {prefillSummary && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-kapruka-purple-soft px-3 py-1 text-caption font-medium text-kapruka-purple">
-                      🧠 {prefillSummary}
+                    // A memory recall, so it speaks MemoryRecall's grammar: a
+                    // gold thread-node dot + warm phrase (no OS emoji).
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-kapruka-purple/15 bg-kapruka-purple-soft px-2.5 py-1 text-caption font-medium text-kapruka-purple">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-kapruka-gold ring-2 ring-kapruka-gold/25"
+                      />
+                      <span className="leading-snug">{prefillSummary}</span>
                     </span>
                   )}
 

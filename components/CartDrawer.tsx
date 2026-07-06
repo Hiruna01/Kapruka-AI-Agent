@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import type { CartLine } from "@/lib/cart";
 import { cartCount, cartSubtotalPrice } from "@/lib/cart";
 import { formatPrice } from "@/lib/types";
@@ -35,6 +35,9 @@ export default function CartDrawer({
 }: CartDrawerProps) {
   const count = cartCount(cart);
   const subtotal = cartSubtotalPrice(cart);
+  // Drag-to-dismiss (mobile sheet) — the drag can only START from the grabber
+  // (dragListener off), so inner scrolling and the sm+ side panel are untouched.
+  const dragControls = useDragControls();
 
   return (
     <AnimatePresence>
@@ -49,17 +52,30 @@ export default function CartDrawer({
           />
 
           <motion.aside
-            initial={{ opacity: 0, x: "100%" }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: "100%" }}
+            initial={{ opacity: 0, y: 36 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 36 }}
             transition={{ duration: 0.35, ease: easeOut }}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.5 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 100 || info.velocity.y > 600) onClose();
+            }}
             role="dialog"
             aria-modal="true"
             aria-label="Shopping bag"
             className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] flex-col rounded-t-3xl bg-kapruka-card shadow-lift sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[26rem] sm:max-w-[92vw] sm:rounded-none sm:rounded-l-3xl"
           >
-            {/* Grabber — the sheet affordance, mobile only (side panel from sm:). */}
-            <div aria-hidden className="flex shrink-0 justify-center pt-2.5 sm:hidden">
+            {/* Grabber — a REAL handle: drag down to dismiss (mobile only;
+                side panel from sm:). touch-none keeps the gesture off the page. */}
+            <div
+              aria-hidden
+              onPointerDown={(e) => dragControls.start(e)}
+              className="flex shrink-0 cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing sm:hidden"
+            >
               <span className="h-1 w-9 rounded-full bg-kapruka-line" />
             </div>
 
@@ -297,7 +313,7 @@ function EmptyState() {
         Your bag is empty
       </h3>
       <p className="mt-2 max-w-[16rem] text-caption leading-relaxed text-muted-text">
-        Tell the concierge what you&rsquo;re shopping for, or tap{" "}
+        Tell the Genie what you&rsquo;re shopping for, or tap{" "}
         <span className="font-medium text-kapruka-purple">Add to bag</span> on
         anything you like.
       </p>

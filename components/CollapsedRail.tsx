@@ -107,7 +107,7 @@ export default function CollapsedRail({
       </nav>
 
       {/* About — mirrors the sidebar's "About this concierge". */}
-      <RailButton onClick={onShowAbout} label="About this concierge" className="mt-auto">
+      <RailButton onClick={onShowAbout} label="About Kapruka Genie" className="mt-auto">
         <InfoIcon />
       </RailButton>
 

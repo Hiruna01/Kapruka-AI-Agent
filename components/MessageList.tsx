@@ -120,6 +120,9 @@ interface MessageListProps {
   checkout?: ChatCheckoutState;
   /** "Edit order" on the in-chat pay-link card — reopens the editable panel. */
   onEditPayLink?: () => void;
+  /** Reports whether the transcript is scrolled under the header — drives the
+   *  header's rest-flush / scrolled-elevated treatment. */
+  onScrolledChange?: (scrolled: boolean) => void;
 }
 
 /**
@@ -139,16 +142,36 @@ export default function MessageList({
   onChooseRecipient,
   checkout,
   onEditPayLink,
+  onScrolledChange,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const hasMessages = messages.length > 0;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, isLoading, error]);
 
+  // Header elevation — report scrolled-under-header state (cheap boolean, only
+  // fired on change). Also re-checked when the transcript resets to empty.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !onScrolledChange) return;
+    let last: boolean | null = null;
+    const check = () => {
+      const scrolled = el.scrollTop > 4;
+      if (scrolled !== last) {
+        last = scrolled;
+        onScrolledChange(scrolled);
+      }
+    };
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    return () => el.removeEventListener("scroll", check);
+  }, [onScrolledChange, hasMessages]);
+
   return (
-    <div className="scroll-soft flex-1 overflow-x-hidden overflow-y-auto">
+    <div ref={scrollRef} className="scroll-soft flex-1 overflow-x-hidden overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-conversation flex-col px-3 sm:px-6">
         {!hasMessages && !isLoading ? (
           <EmptyState onSuggestion={onSuggestion} />
@@ -752,14 +775,14 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
         className="mt-4 text-overline uppercase tracking-[0.22em] text-kapruka-purple/70 sm:mt-5"
       >
-        Kapruka Concierge
+        Kapruka Genie
       </motion.span>
 
       <motion.h2
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.12, ease: easeOut }}
-        className="mt-2 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink sm:mt-3"
+        className="kap-wonk mt-2 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink sm:mt-3"
       >
         <CyclingGreeting name={firstName} />
       </motion.h2>

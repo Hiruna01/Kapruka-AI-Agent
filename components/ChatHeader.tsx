@@ -13,6 +13,9 @@ interface ChatHeaderProps {
   onOpenSidebar?: () => void;
   /** The active adaptive mode — drives the header mode chip. */
   mode?: ConciergeMode;
+  /** True once the transcript is scrolled under the header — brings in the
+   *  hairline + a whisper of shadow (flush with the canvas at rest). */
+  elevated?: boolean;
 }
 
 /**
@@ -26,13 +29,16 @@ export default function ChatHeader({
   onOpenCart,
   onOpenSidebar,
   mode = "self",
+  elevated = false,
 }: ChatHeaderProps) {
   return (
     <motion.header
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="flex shrink-0 items-center justify-between gap-2 border-b border-kapruka-line bg-kapruka-bg/70 px-3 py-2.5 backdrop-blur-xl sm:px-7 sm:py-3.5"
+      className={`flex shrink-0 items-center justify-between gap-2 border-b bg-kapruka-bg/70 px-3 py-2.5 backdrop-blur-xl transition-[border-color,box-shadow] duration-300 sm:px-7 sm:py-3.5 ${
+        elevated ? "border-kapruka-line shadow-card" : "border-transparent"
+      }`}
     >
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
@@ -46,7 +52,7 @@ export default function ChatHeader({
         </button>
         {/* Title — only on mobile (the sidebar carries the brand on desktop). */}
         <span className="truncate whitespace-nowrap font-display text-body font-semibold tracking-tight text-ink lg:hidden">
-          Concierge
+          Genie
         </span>
 
         {/* Mode chip — the real adaptive state (self-shopping ↔ gifting). */}
@@ -60,6 +66,7 @@ export default function ChatHeader({
           type="button"
           onClick={onOpenCart}
           title="Your cart"
+          data-bag-target=""
           aria-label={`Your cart${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
           className="relative inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-kapruka-line bg-kapruka-card px-3 text-caption font-semibold text-kapruka-purple shadow-soft transition-all hover:-translate-y-px hover:border-kapruka-purple/30 sm:px-4"
         >

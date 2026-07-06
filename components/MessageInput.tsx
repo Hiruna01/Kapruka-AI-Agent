@@ -130,7 +130,7 @@ export default function MessageInput({
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder={PLACEHOLDERS[phIndex]}
-            aria-label="Message your concierge"
+            aria-label="Message Kapruka Genie"
             className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-body-lg leading-relaxed text-ink outline-none placeholder:text-ink-faint sm:max-h-40 sm:text-body"
           />
 
@@ -163,7 +163,7 @@ export default function MessageInput({
           </button>
         </form>
 
-        <p className="mt-2 text-center text-[11px] leading-tight text-ink-faint">
+        <p className="mt-2 text-center text-micro text-ink-faint">
           Prices and stock come live from Kapruka. Orders are test-mode during
           the challenge.
         </p>

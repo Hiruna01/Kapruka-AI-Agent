@@ -121,6 +121,8 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   // Left rail visibility — hidden by default on mobile, open by default on
   // desktop. On mobile it behaves as an overlay drawer.
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Header elevation — true once the transcript is scrolled under the header.
+  const [chatScrolled, setChatScrolled] = useState(false);
 
   // First-visit intro modal — shown once per browser (localStorage), reopenable
   // from the sidebar "About". Resolved after mount so SSR/first paint match.
@@ -614,7 +616,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
                 break;
               case "error":
                 streamErrored = true;
-                setError("Couldn't reach the concierge. Please try again.");
+                setError("Couldn't reach the Genie. Please try again.");
                 break readLoop;
               case "done":
                 break readLoop;
@@ -624,7 +626,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
       } catch (err) {
         console.error(err);
         streamErrored = true;
-        setError("Couldn't reach the concierge. Please try again.");
+        setError("Couldn't reach the Genie. Please try again.");
       } finally {
         // Drop an empty placeholder on failure; otherwise finalise the bubble
         // (commit directives, strip markers, end the streaming state).
@@ -1303,6 +1305,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           onOpenCart={() => setCartOpen(true)}
           onOpenSidebar={() => setSidebarOpen(true)}
           mode={mode}
+          elevated={chatScrolled}
         />
         {restoring && (
           <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-kapruka-bg/55 backdrop-blur-[2px]">
@@ -1332,6 +1335,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
             onPlaceOrder: placeOrderFromChat,
           }}
           onEditPayLink={handleEditPayLink}
+          onScrolledChange={setChatScrolled}
         />
         <MessageInput
           onSend={sendMessage}

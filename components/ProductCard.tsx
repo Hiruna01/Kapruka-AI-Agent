@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { KaprukaProduct } from "@/lib/types";
 import { formatPrice } from "@/lib/types";
 import type { CartLineInput } from "@/lib/cart";
+import { flyToBag } from "@/lib/fly-to-bag";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
@@ -108,41 +109,47 @@ export default function ProductCard({
           {product.name}
         </h3>
 
-        <div className="mt-auto flex flex-col gap-2 pt-3 sm:gap-2.5 sm:pt-3.5">
-          {/* Price — the focal point, high-contrast charcoal (size + weight carry
-              hierarchy, not colour). */}
-          <div className="flex items-baseline gap-2">
-            <span className="text-price tabular-nums text-ink">
-              {formatPrice(product.price)}
-            </span>
-            {hasDiscount && (
-              <span className="text-caption text-muted-text line-through">
-                {formatPrice({
-                  amount: product.compare_at_price as number,
-                  currency: product.price.currency,
-                })}
+        <div className="mt-auto flex items-end justify-between gap-3 pt-3 sm:pt-3.5">
+          <div className="flex min-w-0 flex-col gap-1">
+            {/* Price — the focal point, high-contrast ink (size + weight carry
+                hierarchy, not colour). */}
+            <div className="flex items-baseline gap-2">
+              <span className="text-price tabular-nums text-ink">
+                {formatPrice(product.price)}
               </span>
-            )}
+              {hasDiscount && (
+                <span className="text-caption text-muted-text line-through">
+                  {formatPrice({
+                    amount: product.compare_at_price as number,
+                    currency: product.price.currency,
+                  })}
+                </span>
+              )}
+            </div>
+
+            {/* Stock state — quiet inline text, shown ONLY when genuinely low/out
+                (no blanket urgency badge). */}
+            {outOfStock ? (
+              <span className="text-caption font-medium text-muted-text">
+                Out of stock
+              </span>
+            ) : lowStock ? (
+              <span className="inline-flex items-center gap-1.5 text-caption font-medium text-ink-soft">
+                <span className="h-1.5 w-1.5 rounded-full bg-kapruka-gold" />
+                Low stock
+              </span>
+            ) : null}
           </div>
 
-          {/* Stock state — quiet inline text, shown ONLY when genuinely low/out
-              (no blanket urgency badge). */}
-          {outOfStock ? (
-            <span className="text-caption font-medium text-muted-text">
-              Out of stock
-            </span>
-          ) : lowStock ? (
-            <span className="inline-flex items-center gap-1.5 text-caption font-medium text-ink-soft">
-              <span className="h-1.5 w-1.5 rounded-full bg-kapruka-gold" />
-              Low stock
-            </span>
-          ) : null}
-
-          {/* Add to bag — tier-1 primary (solid brand purple), slightly quieter
-              than page-level CTAs so the price stays the loudest element. */}
+          {/* Add to bag — a compact icon-only tier-1 control on the price row.
+              Full-width purple on every card made the shelf read as a purple
+              wash; the compact button keeps the price the loudest element and
+              purple a controlled accent. The detail views keep the full CTA. */}
           <button
             type="button"
             disabled={outOfStock}
+            aria-label={added ? `Added ${product.name} to bag` : `Add ${product.name} to bag`}
+            title={added ? "Added to bag" : "Add to bag"}
             onClick={(e) => {
               e.stopPropagation();
               onAddToCart?.({
@@ -153,12 +160,12 @@ export default function ProductCard({
                 unitPrice: product.price,
                 imageUrl: product.image_url,
               });
+              if (!added) flyToBag(e.currentTarget);
               setAdded(true);
             }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-2.5 text-caption font-semibold text-on-purple transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:hover:translate-y-0"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
           >
             {added ? <CheckIcon /> : <BagIcon />}
-            {added ? "Added to bag" : "Add to bag"}
           </button>
         </div>
       </div>
@@ -204,7 +211,7 @@ function BagIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-[0.95rem] w-[0.95rem]"
+      className="h-[1.1rem] w-[1.1rem]"
       fill="none"
       stroke="currentColor"
       strokeWidth={1.7}
@@ -221,7 +228,7 @@ function CheckIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-[0.95rem] w-[0.95rem]"
+      className="h-[1.1rem] w-[1.1rem]"
       fill="none"
       stroke="currentColor"
       strokeWidth={1.7}

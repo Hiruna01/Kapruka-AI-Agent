@@ -22,6 +22,32 @@ import type { ChatSessionSummary } from "@/lib/chats";
  * cleanly instead of reflowing.
  */
 
+/** Bucket a session's last activity into a quiet recency overline. */
+function recencyLabel(iso: string): "Today" | "This week" | "Earlier" {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Earlier";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (d >= startOfToday) return "Today";
+  const weekAgo = new Date(startOfToday);
+  weekAgo.setDate(weekAgo.getDate() - 6);
+  return d >= weekAgo ? "This week" : "Earlier";
+}
+
+/** Group consecutive sessions (already newest-first) under recency labels. */
+function groupSessions(
+  sessions: ChatSessionSummary[],
+): { label: string; items: ChatSessionSummary[] }[] {
+  const groups: { label: string; items: ChatSessionSummary[] }[] = [];
+  for (const s of sessions) {
+    const label = recencyLabel(s.last_message_at);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(s);
+    else groups.push({ label, items: [s] });
+  }
+  return groups;
+}
+
 interface SidebarProps {
   onNewConversation: () => void;
   /** Collapse (hide) the sidebar. */
@@ -76,7 +102,7 @@ export default function Sidebar({
                 Kapruka
               </span>
               <span className="mt-1 text-overline uppercase text-kapruka-purple/70">
-                Concierge
+                Genie
               </span>
             </div>
           </div>
@@ -127,38 +153,50 @@ export default function Sidebar({
         <div className="mt-5 flex min-h-0 flex-1 flex-col">
           {enabled && user && (
             <>
-              <span className="px-3 pb-1.5 text-overline uppercase text-ink-faint">
-                Recent chats
-              </span>
               {sessions.length === 0 ? (
-                <p className="px-3 text-caption leading-relaxed text-muted-text">
-                  Your conversations will appear here.
-                </p>
+                <>
+                  <span className="px-3 pb-1.5 text-overline uppercase text-ink-faint">
+                    Recent chats
+                  </span>
+                  <p className="px-3 text-caption leading-relaxed text-muted-text">
+                    Your conversations will appear here.
+                  </p>
+                </>
               ) : (
-                <div className="scroll-soft -mr-1 flex flex-col gap-0.5 overflow-y-auto pr-1">
-                  {sessions.map((s) => {
-                    const active = s.id === activeChatId;
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => onOpenChat(s.id)}
-                        title={s.title ?? "New conversation"}
-                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-caption transition-colors ${
-                          active
-                            ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
-                            : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple"
-                        }`}
-                      >
-                        <Glyph>
-                          <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
-                        </Glyph>
-                        <span className="flex-1 truncate text-left">
-                          {s.title || "New conversation"}
-                        </span>
-                      </button>
-                    );
-                  })}
+                // Grouped by recency — the overlines ("Today" / "This week" /
+                // "Earlier") carry the structure, so rows don't need a repeated
+                // glyph (it was pure noise). Rows are just the truncated title.
+                <div className="scroll-soft -mr-1 flex flex-col overflow-y-auto pr-1">
+                  {groupSessions(sessions).map((group) => (
+                    <div
+                      key={group.label}
+                      className="mt-3 flex flex-col gap-0.5 first:mt-0"
+                    >
+                      <span className="px-3 pb-1 text-overline uppercase text-ink-faint">
+                        {group.label}
+                      </span>
+                      {group.items.map((s) => {
+                        const active = s.id === activeChatId;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => onOpenChat(s.id)}
+                            title={s.title ?? "New conversation"}
+                            className={`flex items-center rounded-xl px-3 py-2 text-caption transition-colors ${
+                              active
+                                ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
+                                : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+                            }`}
+                          >
+                            <span className="flex-1 truncate text-left">
+                              {s.title || "New conversation"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               )}
             </>
@@ -172,7 +210,7 @@ export default function Sidebar({
           className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
         >
           <InfoIcon />
-          About this concierge
+          About Kapruka Genie
         </button>
 
         {/* Footer — live auth state. */}

@@ -1,6 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useReducedMotion,
+} from "framer-motion";
 import { useEffect } from "react";
 import BrandMark from "@/components/BrandMark";
 
@@ -11,7 +16,8 @@ import BrandMark from "@/components/BrandMark";
  * a feature update can re-show it by bumping the key). Controlled by the parent
  * (`open`/`onClose`) so the same modal also backs a "What's this?" reopen.
  */
-export const INTRO_SEEN_KEY = "kapruka-intro-seen:v1";
+// v2 — bumped for the "Kapruka Genie" rebrand so every browser meets the Genie once.
+export const INTRO_SEEN_KEY = "kapruka-intro-seen:v2";
 
 /** Whether this browser has already dismissed the intro. SSR → treat as seen
  *  (render nothing) so first paint matches and there's no flash. */
@@ -76,6 +82,8 @@ export default function IntroNotice({
   onClose: () => void;
 }) {
   const reduce = useReducedMotion();
+  // Drag-to-dismiss (mobile sheet) — drag can only start from the grabber.
+  const dragControls = useDragControls();
 
   // Esc closes — same affordance as the backdrop click.
   useEffect(() => {
@@ -113,13 +121,25 @@ export default function IntroNotice({
             animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
             transition={{ duration: 0.3, ease: EASE }}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.5 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 100 || info.velocity.y > 600) onClose();
+            }}
             // Mobile = a bottom sheet (matching the cart/checkout grammar) with
             // the CTA pinned in a footer so "Start shopping" is never below the
             // fold; sm:+ = the centered card. Only the middle section scrolls.
             className="relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-kapruka-line bg-kapruka-card shadow-lift sm:max-h-[90vh] sm:max-w-[28rem] sm:rounded-3xl"
           >
-            {/* Grabber — the sheet affordance, mobile only. */}
-            <div aria-hidden className="flex shrink-0 justify-center pt-2.5 sm:hidden">
+            {/* Grabber — a REAL handle: drag down to dismiss (mobile only). */}
+            <div
+              aria-hidden
+              onPointerDown={(e) => dragControls.start(e)}
+              className="flex shrink-0 cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing sm:hidden"
+            >
               <span className="h-1 w-9 rounded-full bg-kapruka-line" />
             </div>
 
@@ -159,9 +179,9 @@ export default function IntroNotice({
               </div>
               <h2
                 id="intro-title"
-                className="mt-4 font-display text-[1.6rem] font-medium leading-tight tracking-tight text-ink"
+                className="mt-4 font-display text-heading text-ink sm:text-title"
               >
-                Meet your Kapruka Concierge
+                Meet Kapruka Genie
               </h2>
               <p className="mt-2 max-w-[22rem] text-balance text-caption leading-relaxed text-ink/75">
                 Your personal shopping companion for Kapruka — Sri Lanka&rsquo;s
@@ -180,7 +200,7 @@ export default function IntroNotice({
                     <span className="block text-caption font-semibold text-ink">
                       {f.title}
                     </span>
-                    <span className="block text-[0.8rem] leading-snug text-muted-text">
+                    <span className="block text-caption leading-snug text-muted-text">
                       {f.body}
                     </span>
                   </span>
@@ -191,7 +211,7 @@ export default function IntroNotice({
             {/* Demo-phase disclaimer — quiet neutral strip. */}
             <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-3 sm:mt-6">
               <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-text" />
-              <p className="text-[0.8rem] leading-snug text-muted-text">
+              <p className="text-caption leading-snug text-muted-text">
                 <span className="font-semibold text-ink">Demo preview.</span> Orders
                 are test-mode only — no real payment is taken and nothing ships.
               </p>

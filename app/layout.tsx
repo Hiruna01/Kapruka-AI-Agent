@@ -9,7 +9,9 @@ import "./globals.css";
 // chips, or the sidebar.
 const display = Fraunces({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  // Variable font with the SOFT/WONK axes loaded — the welcome greeting opts
+  // into a touch of wonk (`.kap-wonk`); everything else renders at defaults.
+  axes: ["SOFT", "WONK", "opsz"],
   style: ["normal", "italic"],
   variable: "--font-display",
   display: "swap",
@@ -29,9 +31,9 @@ const sans = Hanken_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Kapruka Concierge",
+  title: "Kapruka Genie",
   description:
-    "Your personal shopping concierge — discover and order from Kapruka, Sri Lanka's largest e-commerce platform.",
+    "Your personal shopping genie — discover and order from Kapruka, Sri Lanka's largest e-commerce platform.",
 };
 
 export const viewport: Viewport = {

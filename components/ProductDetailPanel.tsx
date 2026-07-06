@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useDragControls } from "framer-motion";
 import { useEffect, useState } from "react";
 import type {
   KaprukaProduct,
@@ -9,6 +9,7 @@ import type {
 } from "@/lib/types";
 import { formatPrice } from "@/lib/types";
 import type { CartLineInput } from "@/lib/cart";
+import { flyToBag } from "@/lib/fly-to-bag";
 import { isHexColor, prettify } from "@/lib/variants";
 import { cleanDescription } from "@/lib/clean-description";
 import type { StructuredDescription } from "@/lib/describe";
@@ -115,6 +116,9 @@ export default function ProductDetailPanel({
   onAddToCart,
 }: ProductDetailPanelProps) {
   const base = product ?? preview;
+  // Drag-to-dismiss (below lg, where this is a bottom sheet) — drag can only
+  // start from the grabber, so the lg in-flow panel and inner scroll are safe.
+  const dragControls = useDragControls();
 
   return (
     <>
@@ -132,11 +136,23 @@ export default function ProductDetailPanel({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 36 }}
         transition={{ duration: 0.35, ease: easeOut }}
+        drag="y"
+        dragListener={false}
+        dragControls={dragControls}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.5 }}
+        onDragEnd={(_, info) => {
+          if (info.offset.y > 100 || info.velocity.y > 600) onClose();
+        }}
         className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full lg:static lg:z-auto lg:max-h-none lg:w-[25.5rem] lg:shrink-0 lg:p-4 lg:pl-0"
       >
         <div className="kap-card relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-3xl shadow-lift lg:rounded-[1.4rem]">
-          {/* Grabber — the sheet affordance, mobile/tablet only. */}
-          <div aria-hidden className="flex shrink-0 justify-center pt-2.5 lg:hidden">
+          {/* Grabber — a REAL handle: drag down to dismiss (mobile/tablet only). */}
+          <div
+            aria-hidden
+            onPointerDown={(e) => dragControls.start(e)}
+            className="flex shrink-0 cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing lg:hidden"
+          >
             <span className="h-1 w-9 rounded-full bg-kapruka-line" />
           </div>
 
@@ -236,7 +252,7 @@ function DetailBody({
   // Can add when the chosen variant is in stock (or, with no variants, the product).
   const canAdd = hasChoice ? Boolean(selectedVariant?.in_stock) : base.in_stock;
 
-  const handleAdd = () => {
+  const handleAdd = (source: HTMLElement | null) => {
     onAddToCart({
       variantId: selectedVariant?.id ?? base.id,
       productId: base.id,
@@ -245,6 +261,7 @@ function DetailBody({
       unitPrice: price,
       imageUrl: heroImage,
     });
+    if (!added) flyToBag(source);
     setAdded(true);
   };
 
@@ -346,7 +363,7 @@ function DetailBody({
         {/* If the full lookup failed, the preview still stands — just note it. */}
         {error && !detail && (
           <p className="mt-4 text-caption text-muted-text">
-            Couldn&rsquo;t load full details — ask the concierge for more.
+            Couldn&rsquo;t load full details — ask the Genie for more.
           </p>
         )}
 
@@ -376,7 +393,7 @@ function DetailBody({
               Island-wide delivery
             </span>
             <span className="text-micro text-muted-text">
-              Ask the concierge to check your city &amp; date.
+              Ask the Genie to check your city &amp; date.
             </span>
           </div>
         </div>
@@ -388,7 +405,7 @@ function DetailBody({
         <button
           type="button"
           disabled={!canAdd}
-          onClick={handleAdd}
+          onClick={(e) => handleAdd(e.currentTarget)}
           className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-kapruka-purple py-3.5 text-body font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
         >
           <svg
@@ -401,12 +418,16 @@ function DetailBody({
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" />
+            {added && canAdd ? (
+              <path d="M4 12.5l5 5L20 6.5" />
+            ) : (
+              <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0" />
+            )}
           </svg>
           {!canAdd
             ? "Out of stock"
             : added
-              ? "Added to bag ✓"
+              ? "Added to bag"
               : `Add to bag · ${formatPrice(price)}`}
         </button>
       </div>
@@ -431,6 +452,11 @@ function Gallery({
 }) {
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState<Record<number, boolean>>({});
+  // Blur-up: pulse skeleton until each image's first paint (matches ProductCard).
+  const [loaded, setLoaded] = useState<Record<number, boolean>>({});
+
+  const markLoaded = (i: number) =>
+    setLoaded((l) => (l[i] ? l : { ...l, [i]: true }));
 
   const visible = images
     .map((src, i) => ({ src, i }))
@@ -444,13 +470,19 @@ function Gallery({
   return (
     <div>
       <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kapruka-purple-soft">
+        {current && !loaded[current.i] && (
+          <div className="absolute inset-0 animate-pulse bg-kapruka-card-muted" />
+        )}
         {current ? (
           // eslint-disable-next-line @next/next/no-img-element -- raw MCP URL, never constructed
           <img
             src={current.src}
             alt={alt}
+            onLoad={() => markLoaded(current.i)}
             onError={() => markFailed(current.i)}
-            className="h-full w-full object-cover"
+            className={`h-full w-full object-cover transition-opacity duration-500 ${
+              loaded[current.i] ? "opacity-100" : "opacity-0"
+            }`}
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-kapruka-purple/30">

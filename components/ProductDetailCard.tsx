@@ -18,6 +18,7 @@ import {
   type VariantView,
 } from "@/lib/variants";
 import type { CartLineInput } from "@/lib/cart";
+import { flyToBag } from "@/lib/fly-to-bag";
 
 const easeOut = [0.22, 1, 0.36, 1] as const;
 
@@ -466,8 +467,8 @@ export default function ProductDetailCard({
             <button
               type="button"
               disabled={!canAdd}
-              title="Cart coming soon"
-              onClick={() => {
+              title="Add to bag"
+              onClick={(e) => {
                 onAddToCart({
                   variantId: selected?.id ?? detail.id,
                   productId: detail.id,
@@ -476,6 +477,7 @@ export default function ProductDetailCard({
                   unitPrice: price,
                   imageUrl: active ?? detail.image_url ?? "",
                 });
+                if (!added) flyToBag(e.currentTarget);
                 setAdded(true);
               }}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-kapruka-purple py-3.5 text-body font-semibold text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"

@@ -706,7 +706,7 @@ export async function POST(request: Request) {
         }
         send({
           type: "error",
-          message: "The concierge had trouble responding. Please try again.",
+          message: "The Genie had trouble responding. Please try again.",
         });
       } finally {
         clearIdle();
