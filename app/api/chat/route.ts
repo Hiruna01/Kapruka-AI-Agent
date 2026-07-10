@@ -38,8 +38,13 @@ import {
   getAnonMemory,
   loadMemoryForUser,
   recordOrder,
-  resolveUserId,
 } from "@/lib/supabase/memory-server";
+import {
+  clientIp,
+  countMessage,
+  getAppSettings,
+  resolveUserWithRole,
+} from "@/lib/supabase/settings-server";
 import { WORKING_ACTIVITY_ID } from "@/lib/types";
 import type { ChatStreamEvent, ToolResult, ToolUse } from "@/lib/types";
 
@@ -399,6 +404,63 @@ export async function POST(request: Request) {
         });
       };
 
+      // ── IDENTITY (one verified token check per turn) ──────────────────────
+      // The user id feeds the gate, the memory load, and the write-back; the
+      // admin flag exempts admins from the kill switch + daily limit.
+      let userId: string | null = null;
+      let isAdmin = false;
+      try {
+        const who = await resolveUserWithRole(request);
+        userId = who.userId;
+        isAdmin = who.isAdmin;
+      } catch (err) {
+        console.error("[/api/chat] identity resolve failed (anonymous):", err);
+      }
+
+      // ── APP GATE: kill switch + daily message limits ──────────────────────
+      // Admin-configurable (see /api/admin/settings). Runs BEFORE the model is
+      // ever invoked, so a paused app / an exhausted allowance costs zero
+      // tokens. FAIL-OPEN: if the settings/usage tables are unreachable
+      // (migration 0005 not applied, DB hiccup), the turn proceeds normally.
+      try {
+        const settings = await getAppSettings();
+        if (!settings.appEnabled && !isAdmin) {
+          settleWorking();
+          send({
+            type: "error",
+            code: "app_disabled",
+            message: settings.offlineMessage,
+          });
+          controller.close();
+          return;
+        }
+        if (!isAdmin) {
+          const limit = userId ? settings.userDailyLimit : settings.anonDailyLimit;
+          const used = await countMessage({
+            userId,
+            sessionId,
+            ip: clientIp(request),
+          });
+          if (used > limit) {
+            console.log(
+              `[/api/chat] daily limit hit (${used}/${limit}, ${userId ? "user" : "anon"})`,
+            );
+            settleWorking();
+            send({
+              type: "error",
+              code: "rate_limited",
+              message: userId
+                ? `You've used your ${limit} messages for today — come back tomorrow and we'll pick this right up.`
+                : `You've used your ${limit} free messages for today — sign in for a bigger daily allowance, or come back tomorrow.`,
+            });
+            controller.close();
+            return;
+          }
+        }
+      } catch (err) {
+        console.error("[/api/chat] app gate failed (continuing open):", err);
+      }
+
       // ── MEMORY ────────────────────────────────────────────────────────────
       // Cross-session state about the customer + the people they shop for.
       // Signed in → fetched from Supabase (service client); anonymous → a
@@ -406,11 +468,9 @@ export async function POST(request: Request) {
       // the latest user turn (into the messages array, NOT the cached system
       // block — keeping the tools+system cache prefix byte-stable). This runs
       // here, inside the stream, so it never delays the HTTP response.
-      // `userId` is reused for the post-reply WRITE-BACK below.
-      let userId: string | null = null;
+      // `userId` (verified above) is reused for the post-reply WRITE-BACK below.
       let loadedMemory: MemoryState = emptyMemory();
       try {
-        userId = await resolveUserId(request);
         let memory: MemoryState;
         if (userId) {
           memory = await loadMemoryForUser(userId, { includeOrders: needOrders });

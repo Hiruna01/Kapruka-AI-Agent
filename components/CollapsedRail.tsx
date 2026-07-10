@@ -1,13 +1,15 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import BrandMark from "@/components/BrandMark";
 import {
   NAV,
+  AdminIcon,
   Glyph,
-  PanelIcon,
   InfoIcon,
+  PanelIcon,
   type NavItem,
 } from "@/components/sidebar-nav";
 
@@ -37,7 +39,7 @@ export default function CollapsedRail({
   onPrompt,
   onShowAbout,
 }: CollapsedRailProps) {
-  const { enabled, user, displayName } = useAuth();
+  const { enabled, user, displayName, isAdmin } = useAuth();
   const signedIn = enabled && Boolean(user);
 
   const runAction = (item: NavItem) => {
@@ -106,10 +108,22 @@ export default function CollapsedRail({
         ))}
       </nav>
 
-      {/* About — mirrors the sidebar's "About this concierge". */}
-      <RailButton onClick={onShowAbout} label="About Kapruka Genie" className="mt-auto">
-        <InfoIcon />
-      </RailButton>
+      {/* Admin portal + About — same order as the sidebar footer. */}
+      <div className="mt-auto flex flex-col items-center gap-1">
+        {isAdmin && (
+          <Link
+            href="/admin"
+            title="Admin portal"
+            aria-label="Admin portal"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+          >
+            <AdminIcon />
+          </Link>
+        )}
+        <RailButton onClick={onShowAbout} label="About Kapruka Genie">
+          <InfoIcon />
+        </RailButton>
+      </div>
 
       {/* Account — same gradient circle as the sidebar footer avatar. Opens the
           full sidebar, where sign-in / sign-out lives. */}

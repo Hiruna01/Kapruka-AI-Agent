@@ -8,6 +8,8 @@ interface MessageInputProps {
   isLoading: boolean;
   /** On the welcome screen, show a row of quick-prompt chips above the composer. */
   showSuggestions?: boolean;
+  /** Hard-disable the composer (app paused by an admin). */
+  disabled?: boolean;
 }
 
 /** Capability-teaching placeholders that cycle while the composer is idle —
@@ -38,6 +40,7 @@ export default function MessageInput({
   onSend,
   isLoading,
   showSuggestions = false,
+  disabled = false,
 }: MessageInputProps) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
@@ -69,7 +72,7 @@ export default function MessageInput({
 
   const submit = () => {
     const trimmed = value.trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed || isLoading || disabled) return;
     onSend(trimmed);
     setValue("");
     resetHeight();
@@ -87,7 +90,7 @@ export default function MessageInput({
     }
   };
 
-  const canSend = value.trim().length > 0 && !isLoading;
+  const canSend = value.trim().length > 0 && !isLoading && !disabled;
 
   return (
     <motion.div
@@ -98,7 +101,7 @@ export default function MessageInput({
     >
       <div className="mx-auto w-full max-w-conversation px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 sm:px-6 sm:pb-[calc(env(safe-area-inset-bottom)+0.875rem)] sm:pt-3.5">
         {/* Welcome-only quick prompts — a fast on-ramp above the composer. */}
-        {showSuggestions && (
+        {showSuggestions && !disabled && (
           // Hidden on mobile: the hero's entry tiles cover the same intents, and
           // a horizontally-clipped chip row read as broken on small screens.
           <div className="mb-3 hidden flex-wrap justify-center gap-2 sm:flex">
@@ -129,9 +132,10 @@ export default function MessageInput({
             onKeyDown={handleKeyDown}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder={PLACEHOLDERS[phIndex]}
+            disabled={disabled}
+            placeholder={disabled ? "The concierge is paused right now" : PLACEHOLDERS[phIndex]}
             aria-label="Message Kapruka Genie"
-            className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-body-lg leading-relaxed text-ink outline-none placeholder:text-ink-faint sm:max-h-40 sm:text-body"
+            className="scroll-soft max-h-32 flex-1 resize-none bg-transparent py-2 text-body-lg leading-relaxed text-ink outline-none placeholder:text-ink-faint disabled:cursor-not-allowed sm:max-h-40 sm:text-body"
           />
 
           <button

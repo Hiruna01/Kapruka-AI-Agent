@@ -1,12 +1,20 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AuthDialog from "@/components/auth/AuthDialog";
 import BrandMark from "@/components/BrandMark";
 import Button from "@/components/ui/Button";
-import { NAV, Glyph, PanelIcon, InfoIcon, type NavItem } from "@/components/sidebar-nav";
+import {
+  NAV,
+  AdminIcon,
+  Glyph,
+  InfoIcon,
+  PanelIcon,
+  type NavItem,
+} from "@/components/sidebar-nav";
 import type { ChatSessionSummary } from "@/lib/chats";
 
 /**
@@ -73,7 +81,7 @@ export default function Sidebar({
   onOpenChat,
   onShowAbout,
 }: SidebarProps) {
-  const { enabled, user, displayName, signOut } = useAuth();
+  const { enabled, user, displayName, signOut, isAdmin } = useAuth();
   const [authOpen, setAuthOpen] = useState(false);
 
   const runAction = (item: NavItem) => {
@@ -202,6 +210,18 @@ export default function Sidebar({
             </>
           )}
         </div>
+
+        {/* Admin portal — admin accounts only (UI gate; the admin API re-verifies
+            the role server-side from the bearer token). */}
+        {isAdmin && (
+          <Link
+            href="/admin"
+            className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+          >
+            <AdminIcon />
+            Admin portal
+          </Link>
+        )}
 
         {/* About — reopens the first-visit intro / feature overview. */}
         <button

@@ -102,7 +102,13 @@ export type ChatStreamEvent =
   | { type: "activity"; id: string; label: string; status: ActivityStatus }
   | { type: "pay_link"; url: string }
   | { type: "done" }
-  | { type: "error"; message: string };
+  | {
+      type: "error";
+      message: string;
+      /** Machine hint for the client: "app_disabled" → show the paused banner +
+       *  disable the composer; "rate_limited" → show the daily-limit notice. */
+      code?: "app_disabled" | "rate_limited";
+    };
 
 // ─────────────────────────────────────────────────────────────────────────
 //  Kapruka commerce data — shapes confirmed against the live MCP

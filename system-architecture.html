@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kapruka Concierge - System Architecture</title>
+  <style>
+    :root {
+      --bg: #faf8f5;
+      --bg-soft: #f1eff6;
+      --card: #ffffff;
+      --line: #e7e4ed;
+      --ink: #241640;
+      --muted: #6b6280;
+      --faint: #948ca3;
+      --purple: #422a70;
+      --purple-soft: #ede8f7;
+      --purple-hover: #54388a;
+      --gold: #fdd53c;
+      --gold-soft: #fbf4d6;
+      --gold-ink: #2c1b4d;
+      --shadow: 0 18px 50px rgba(44, 27, 77, 0.08);
+      --shadow-soft: 0 12px 30px rgba(44, 27, 77, 0.06);
+      --radius-xl: 20px;
+      --radius-2xl: 28px;
+      --radius-3xl: 36px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(66, 42, 112, 0.07), transparent 32%),
+        radial-gradient(circle at top right, rgba(253, 213, 60, 0.12), transparent 24%),
+        linear-gradient(180deg, #fefcf9 0%, var(--bg) 100%);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+
+    .page {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 32px 20px 56px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.85fr);
+      gap: 20px;
+      align-items: stretch;
+      margin-bottom: 22px;
+    }
+
+    .panel {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(231, 228, 237, 0.95);
+      border-radius: var(--radius-3xl);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .hero-main {
+      padding: 28px 28px 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-main::after {
+      content: "";
+      position: absolute;
+      inset: auto -40px -40px auto;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(253, 213, 60, 0.25), transparent 68%);
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--purple-soft);
+      color: var(--purple);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 0 4px rgba(253, 213, 60, 0.22);
+    }
+
+    h1 {
+      margin: 16px 0 12px;
+      font-size: clamp(2.2rem, 5vw, 4.1rem);
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      max-width: 12ch;
+    }
+
+    .lede {
+      margin: 0;
+      max-width: 66ch;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .stat {
+      border-radius: 20px;
+      border: 1px solid var(--line);
+      background: linear-gradient(180deg, #fff, #fcfbf8);
+      padding: 14px 16px;
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 1.1rem;
+      margin-bottom: 4px;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .hero-side {
+      padding: 24px;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+
+    .side-card {
+      border-radius: 24px;
+      border: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,0.96), rgba(249,247,243,0.96));
+      padding: 16px 18px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .side-card h2 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+    }
+
+    .side-card p,
+    .side-card li {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .side-card ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .diagram-shell {
+      position: relative;
+      overflow: hidden;
+      padding: 26px;
+    }
+
+    .diagram-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .diagram-title h2 {
+      margin: 0;
+      font-size: 1.35rem;
+    }
+
+    .diagram-title p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 62ch;
+      font-size: 0.95rem;
+    }
+
+    .diagram {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1.05fr 1.2fr 1.05fr;
+      gap: 18px;
+      min-height: 860px;
+      z-index: 1;
+    }
+
+    .lane {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+      position: relative;
+    }
+
+    .lane-label {
+      display: inline-flex;
+      width: fit-content;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.9);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .node {
+      border-radius: var(--radius-2xl);
+      border: 1px solid var(--line);
+      background: linear-gradient(180deg, #fff, #fcfbf8);
+      box-shadow: var(--shadow-soft);
+      padding: 18px 18px 16px;
+      position: relative;
+    }
+
+    .node h3 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      line-height: 1.15;
+    }
+
+    .node p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .node ul {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .node .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .tag.purple { background: var(--purple-soft); color: var(--purple); }
+    .tag.gold { background: var(--gold-soft); color: var(--gold-ink); }
+    .tag.gray { background: #f4f2ef; color: #5f5a6f; }
+
+    .node.primary {
+      border-color: rgba(66, 42, 112, 0.18);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.96), rgba(250,248,245,0.96)),
+        linear-gradient(180deg, rgba(237,232,247,0.38), transparent);
+    }
+
+    .node.accent {
+      border-color: rgba(253, 213, 60, 0.3);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.96), rgba(255,250,232,0.96)),
+        linear-gradient(180deg, rgba(251,244,214,0.7), transparent);
+    }
+
+    .node.compact {
+      padding: 16px 16px 14px;
+    }
+
+    .center-stage {
+      position: relative;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+      padding-top: 38px;
+    }
+
+    .center-stage::before {
+      content: "";
+      position: absolute;
+      inset: 68px 0 86px;
+      border: 1px dashed rgba(231, 228, 237, 0.95);
+      border-radius: 40px;
+      background: linear-gradient(180deg, rgba(241,239,246,0.16), rgba(255,255,255,0.02));
+      pointer-events: none;
+    }
+
+    .center-stage > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .flow-note {
+      border-left: 4px solid var(--gold);
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(255,255,255,0.84);
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .diagram-foot {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .foot-card {
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.9);
+      padding: 16px;
+    }
+
+    .foot-card h3 {
+      margin: 0 0 6px;
+      font-size: 0.98rem;
+    }
+
+    .foot-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .arrow {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.8);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .legend i {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .i-purple { background: var(--purple); }
+    .i-gold { background: var(--gold); }
+    .i-gray { background: #b9b2c8; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 0.92em;
+      color: var(--gold-ink);
+      background: rgba(253, 213, 60, 0.18);
+      padding: 0.12em 0.42em;
+      border-radius: 999px;
+    }
+
+    @media (max-width: 1180px) {
+      .hero, .diagram-foot { grid-template-columns: 1fr; }
+      .diagram { grid-template-columns: 1fr; min-height: auto; }
+      .center-stage::before { inset: 34px 0 40px; }
+    }
+
+    @media (max-width: 760px) {
+      .page { padding: 16px 12px 32px; }
+      .hero-main, .diagram-shell, .hero-side { padding: 18px; }
+      .stats { grid-template-columns: 1fr; }
+      h1 { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <article class="panel hero-main">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> System architecture from CLAUDE.md + info.md</div>
+        <h1>Kapruka Concierge runs as a single-agent commerce shell.</h1>
+        <p class="lede">
+          The browser owns the chat transcript and UI state. <code>/api/chat</code> runs the Claude + Kapruka MCP turn loop.
+          <code>/api/product</code> enriches the right-side detail panel. Supabase holds auth and memory, while the MCP remains the source of truth for product, price, delivery, and order facts.
+        </p>
+        <div class="stats" aria-label="Architecture highlights">
+          <div class="stat">
+            <strong>Single agent</strong>
+            <span>One ReAct loop on Claude; no router, no multi-agent orchestration, no RAG.</span>
+          </div>
+          <div class="stat">
+            <strong>MCP is the hands</strong>
+            <span>Kapruka MCP serves live commerce facts; the UI only renders tool results.</span>
+          </div>
+          <div class="stat">
+            <strong>State is split on purpose</strong>
+            <span>Chat lives in React state; memory and auth persist in Supabase.</span>
+          </div>
+        </div>
+      </article>
+
+      <aside class="panel hero-side">
+        <div class="side-card">
+          <h2>What this page emphasizes</h2>
+          <p>Boundaries, data flow, and where the important state lives.</p>
+        </div>
+        <div class="side-card">
+          <h2>Core runtime path</h2>
+          <ul>
+            <li>Browser posts the full transcript to <code>/api/chat</code>.</li>
+            <li>Anthropic streams text, tool uses, and tool results back.</li>
+            <li>The client renders cards, pay links, and the detail panel.</li>
+          </ul>
+        </div>
+        <div class="side-card">
+          <h2>Supporting services</h2>
+          <ul>
+            <li>Supabase: auth, profiles, recipients, order history, chat persistence.</li>
+            <li><code>/api/product</code>: direct MCP lookup with connector fallback.</li>
+            <li><code>/api/order</code>, <code>/api/delivery</code>, <code>/api/cities</code>: checkout helpers.</li>
+          </ul>
+        </div>
+      </aside>
+    </section>
+
+    <section class="panel diagram-shell">
+      <div class="diagram-title">
+        <div>
+          <h2>Live system architecture</h2>
+          <p>
+            The diagram below follows the actual request path described in the repo docs: the browser owns the transcript,
+            the server owns secrets and MCP orchestration, and Supabase handles persistence without touching the commerce source of truth.
+          </p>
+        </div>
+        <div class="legend" aria-label="Legend">
+          <span><i class="i-purple"></i> Client-owned UI state</span>
+          <span><i class="i-gold"></i> Server / commerce boundary</span>
+          <span><i class="i-gray"></i> Persistence / support layer</span>
+        </div>
+      </div>
+
+      <div class="diagram">
+        <svg class="arrow" viewBox="0 0 1400 860" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#b8b0c9"></path>
+            </marker>
+            <marker id="arrowhead-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#422a70"></path>
+            </marker>
+            <marker id="arrowhead-gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#fdd53c"></path>
+            </marker>
+          </defs>
+          <path d="M 210 188 C 340 188, 350 188, 470 188" stroke="#422a70" stroke-width="3" fill="none" marker-end="url(#arrowhead-purple)" opacity="0.9"/>
+          <path d="M 840 188 C 930 188, 960 188, 1070 188" stroke="#422a70" stroke-width="3" fill="none" marker-end="url(#arrowhead-purple)" opacity="0.9"/>
+          <path d="M 685 430 C 685 510, 685 512, 685 612" stroke="#fdd53c" stroke-width="3" fill="none" marker-end="url(#arrowhead-gold)" opacity="0.92"/>
+          <path d="M 1040 308 C 1130 308, 1134 308, 1210 308" stroke="#b8b0c9" stroke-width="2.5" fill="none" marker-end="url(#arrowhead)" opacity="0.95"/>
+          <path d="M 685 612 C 690 688, 690 688, 685 760" stroke="#b8b0c9" stroke-width="2.5" fill="none" marker-end="url(#arrowhead)" opacity="0.92"/>
+          <path d="M 1060 612 C 1140 612, 1140 612, 1210 612" stroke="#b8b0c9" stroke-width="2.5" fill="none" marker-end="url(#arrowhead)" opacity="0.92"/>
+        </svg>
+
+        <div class="lane">
+          <div class="lane-label">1. Browser and state owner</div>
+
+          <div class="node primary compact">
+            <div class="tag purple">React client shell</div>
+            <h3>ChatContainer</h3>
+            <p>Owns the transcript, selected product, cart, and panel state. It posts the full message history to the server on each turn.</p>
+            <ul>
+              <li>Routes user input from <code>MessageInput</code>.</li>
+              <li>Maintains the center chat and right-side detail panel.</li>
+              <li>Adds local context blocks like cart and recent product ledger.</li>
+            </ul>
+          </div>
+
+          <div class="node compact">
+            <div class="tag gray">UI surfaces</div>
+            <h3>Sidebar, header, message stream, checkout</h3>
+            <p>The shell is split into a left rail, a center transcript, and a right product panel. Mobile collapses the layout into a drawer pattern.</p>
+          </div>
+
+          <div class="node compact">
+            <div class="tag gray">Client caches</div>
+            <h3>Detail cache and visible recall</h3>
+            <p>Product details are cached by id, while recall chips and activity markers stay visible inside the transcript.</p>
+          </div>
+        </div>
+
+        <div class="lane center-stage">
+          <div class="lane-label">2. Server-side turn loop</div>
+
+          <div class="node primary">
+            <div class="tag purple">Next.js API route</div>
+            <h3>/api/chat</h3>
+            <p>This is the main brain loop. It holds the API key, loads memory, calls Claude Sonnet 4.6, and streams newline-delimited events back to the browser.</p>
+            <ul>
+              <li>Input: the full conversation history plus compact context blocks.</li>
+              <li>Output: text deltas, tool_use, tool_result, pay_link, done, error.</li>
+              <li>Reliability: idle timeout watchdog and prompt caching are both part of the route.</li>
+            </ul>
+          </div>
+
+          <div class="flow-note">
+            The model does not talk directly to the browser. It talks to the Kapruka MCP through Anthropic's server-side connector, and the UI renders the result as cards, text, or checkout affordances.
+          </div>
+
+          <div class="node accent">
+            <div class="tag gold">Commerce tool boundary</div>
+            <h3>Claude + Kapruka MCP</h3>
+            <p>Claude is the orchestration brain. Kapruka MCP is the authoritative commerce source for product, price, stock, delivery, category, tracking, and orders.</p>
+            <ul>
+              <li>No router and no custom agent swarm.</li>
+              <li>Tool calls happen server-side through the native MCP connector.</li>
+              <li>Product facts are never fabricated in React.</li>
+            </ul>
+          </div>
+
+          <div class="node compact">
+            <div class="tag gray">Adjacent API routes</div>
+            <h3>/api/product, /api/order, /api/delivery, /api/cities</h3>
+            <p>These routes support detail hydration, checkout, delivery checks, and city autocomplete. They are still server-owned and never expose secrets to the browser.</p>
+          </div>
+        </div>
+
+        <div class="lane">
+          <div class="lane-label">3. Data and support layer</div>
+
+          <div class="node compact">
+            <div class="tag gray">Persistence</div>
+            <h3>Supabase auth + memory</h3>
+            <p>Supabase stores user profiles, recipients, order history, and chat persistence with row-level security. Anonymous sessions fall back to ephemeral session memory.</p>
+          </div>
+
+          <div class="node compact">
+            <div class="tag gray">Detail enrichment</div>
+            <h3>/api/product detail fetch</h3>
+            <p>Direct MCP lookup runs first for speed. If the environment blocks it, the route falls back to the Anthropic connector path.</p>
+          </div>
+
+          <div class="node compact">
+            <div class="tag gray">Checkout support</div>
+            <h3>Order, delivery, and city helpers</h3>
+            <p>The checkout flow is split into small routes so the UI can ask for delivery validation and create pay links only when the user explicitly confirms.</p>
+          </div>
+
+          <div class="node compact">
+            <div class="tag gold">Source of truth</div>
+            <h3>Kapruka commerce backend</h3>
+            <p>Search, product, delivery, tracking, and create_order all come from the live Kapruka system. The app is only a presentation and orchestration layer.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="diagram-foot">
+        <div class="foot-card">
+          <h3>Why the split matters</h3>
+          <p>The app keeps the conversation responsive by streaming from the server, while product and checkout details hydrate independently in the UI.</p>
+        </div>
+        <div class="foot-card">
+          <h3>What is persisted</h3>
+          <p>Auth, profile data, recipients, order history, and chat history are stored in Supabase; chat context is rebuilt from state on each turn.</p>
+        </div>
+        <div class="foot-card">
+          <h3>What is not persisted</h3>
+          <p>The browser never stores secrets. The MCP remains the live facts layer, and the model never gets direct access to payment or browser APIs.</p>
+        </div>
+        <div class="foot-card">
+          <h3>Implementation note</h3>
+          <p>This page is intentionally static and self-contained so it can be opened directly as documentation or shared as a visual architecture brief.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top: 18px; padding: 22px 24px;">
+      <div class="diagram-title" style="margin-bottom: 10px;">
+        <div>
+          <h2>Quick flow summary</h2>
+          <p>The turn path is: user message → client state update → POST to <code>/api/chat</code> → Claude reasons with MCP tools → streamed events land back in the browser → cards, memory chips, and checkout state update.</p>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="i-purple"></i> User-facing UI</span>
+        <span><i class="i-gold"></i> Server orchestration</span>
+        <span><i class="i-gray"></i> Persistence and support services</span>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

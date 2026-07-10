@@ -112,11 +112,38 @@ interface SendOptions {
 
 export default function ChatContainer({ customerProfile }: ChatContainerProps = {}) {
   // Auth session — its access token lets /api/chat fetch this user's memory.
-  const { session, displayName } = useAuth();
+  // isAdmin exempts admins from the kill switch (so they can verify a pause).
+  const { session, displayName, isAdmin } = useAuth();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Admin kill switch — fetched on load (and re-confirmed by the server on
+  // every turn via the "app_disabled" error frame). While paused, non-admins
+  // see a small notice and the composer is disabled.
+  const [appStatus, setAppStatus] = useState<{ enabled: boolean; message: string }>({
+    enabled: true,
+    message: "",
+  });
+  useEffect(() => {
+    let active = true;
+    fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { appEnabled?: boolean; offlineMessage?: string } | null) => {
+        if (!active || !data) return;
+        setAppStatus({
+          enabled: data.appEnabled !== false,
+          message: typeof data.offlineMessage === "string" ? data.offlineMessage : "",
+        });
+      })
+      .catch(() => {
+        /* status is enrichment — the server gate is authoritative */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Left rail visibility — hidden by default on mobile, open by default on
   // desktop. On mobile it behaves as an overlay drawer.
@@ -616,7 +643,16 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
                 break;
               case "error":
                 streamErrored = true;
-                setError("Couldn't reach the Genie. Please try again.");
+                if (event.code === "app_disabled") {
+                  // Admin paused the app mid-session — surface the notice and
+                  // flip the banner + composer off without a reload.
+                  setAppStatus({ enabled: false, message: event.message });
+                  setError(event.message);
+                } else if (event.code === "rate_limited") {
+                  setError(event.message);
+                } else {
+                  setError("Couldn't reach the Genie. Please try again.");
+                }
                 break readLoop;
               case "done":
                 break readLoop;
@@ -1254,6 +1290,8 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
   // The adaptive mode drives the header chip AND a token-level scene change
   // (data-mode → .kap-user-bubble warmth in globals.css).
   const mode = detectMode(messages);
+  // Kill switch — admins keep a working composer so they can verify the pause.
+  const appPaused = !appStatus.enabled && !isAdmin;
 
   return (
     <div
@@ -1337,10 +1375,20 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           onEditPayLink={handleEditPayLink}
           onScrolledChange={setChatScrolled}
         />
+        {/* Paused notice — shown while the admin kill switch is off. */}
+        {appPaused && (
+          <div className="border-t border-kapruka-line bg-kapruka-purple-soft/70 px-4 py-2.5">
+            <p className="mx-auto w-full max-w-conversation text-center text-caption font-medium text-kapruka-purple">
+              {appStatus.message ||
+                "We've paused the concierge for a moment — please check back soon."}
+            </p>
+          </div>
+        )}
         <MessageInput
           onSend={sendMessage}
           isLoading={isLoading}
           showSuggestions={messages.length === 0 && !isLoading && !restoring}
+          disabled={appPaused}
         />
       </main>
 

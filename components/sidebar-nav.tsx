@@ -86,6 +86,26 @@ export function PanelIcon() {
   );
 }
 
+/** The "Admin portal" shield glyph — shown only to admin accounts, shared so
+ *  the full sidebar and the collapsed rail stay identical. */
+export function AdminIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-[1.05rem] w-[1.05rem] shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3l7 3v5c0 4.6-2.9 8.1-7 10-4.1-1.9-7-5.4-7-10V6z" />
+      <path d="M9.2 12.2l2 2 3.6-3.9" />
+    </svg>
+  );
+}
+
 /** The "About this concierge" info glyph — shared so both states match. */
 export function InfoIcon() {
   return (
