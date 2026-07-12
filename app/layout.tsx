@@ -34,13 +34,28 @@ export const metadata: Metadata = {
   title: "Kapruka Genie",
   description:
     "Your personal shopping genie — discover and order from Kapruka, Sri Lanka's largest e-commerce platform.",
+  // Home-screen installs get the real brand mark + a standalone app frame
+  // instead of a page screenshot in a browser shell.
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/kapruka-logo.png",
+    apple: "/kapruka-logo.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Genie",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
   themeColor: "#FAF8F5",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  // Draw under the iPhone notch/home bar — this is what makes the composer's
+  // env(safe-area-inset-bottom) padding actually resolve in standalone mode.
+  // No maximumScale cap: pinch-zoom stays available (accessibility).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

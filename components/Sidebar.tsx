@@ -146,7 +146,7 @@ export default function Sidebar({
               className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-caption transition-colors ${
                 item.active
                   ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
-                  : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+                  : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
               }`}
             >
               <Glyph>{item.icon}</Glyph>
@@ -194,7 +194,7 @@ export default function Sidebar({
                             className={`flex items-center rounded-xl px-3 py-2 text-caption transition-colors ${
                               active
                                 ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
-                                : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+                                : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
                             }`}
                           >
                             <span className="flex-1 truncate text-left">
@@ -216,7 +216,7 @@ export default function Sidebar({
         {isAdmin && (
           <Link
             href="/admin"
-            className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+            className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
           >
             <AdminIcon />
             Admin portal
@@ -227,7 +227,7 @@ export default function Sidebar({
         <button
           type="button"
           onClick={onShowAbout}
-          className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+          className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-caption font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
         >
           <InfoIcon />
           About Kapruka Genie
@@ -251,7 +251,7 @@ export default function Sidebar({
                 onClick={() => void signOut()}
                 title="Sign out"
                 aria-label="Sign out"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-text transition-colors hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -271,7 +271,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={() => setAuthOpen(true)}
-              className="flex w-full items-center gap-3 rounded-xl px-1 py-1 text-left transition-colors hover:bg-kapruka-card-muted"
+              className="flex w-full items-center gap-3 rounded-xl px-1 py-1 text-left transition-colors hover:bg-kapruka-card-muted active:bg-kapruka-purple-soft"
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-kapruka-purple-soft text-kapruka-purple ring-1 ring-kapruka-line">
                 <svg

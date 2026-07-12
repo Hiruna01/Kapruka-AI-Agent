@@ -14,6 +14,7 @@ import {
   productDetailFromResult,
   detailFromProduct,
   hasHideProductsMarker,
+  parseShowProductsDirective,
 } from "@/lib/products";
 import { trackingFromResult, type TrackingView } from "@/lib/tracking";
 import type { CartLineInput } from "@/lib/cart";
@@ -242,6 +243,19 @@ function MessageRow({
     !isUser &&
     (Boolean(message.hideProducts) || hasHideProductsMarker(message.content));
 
+  // Agent-curated carousel: render only the whitelisted ids from [[show_products:…]].
+  // The flag is set at finalize; while streaming, detect the (complete) marker
+  // live from the raw content so the junk cards drop as soon as it arrives — the
+  // parser only matches a closed marker, so a half-typed one never hides cards
+  // that are about to be listed. Hidden turns show nothing, so skip the work.
+  const shownIds =
+    !isUser && !hideProducts
+      ? message.shownProductIds && message.shownProductIds.length > 0
+        ? message.shownProductIds
+        : parseShowProductsDirective(message.content).ids
+      : null;
+  const showSet = shownIds && shownIds.length > 0 ? new Set(shownIds) : null;
+
   // Split the assistant's prose around the carousel: the INTRO (streamed before
   // it searched) renders ABOVE the products, the RECOMMENDATION (streamed after
   // the results) BELOW them. `introLength` indexes the raw content; clamp to the
@@ -277,11 +291,15 @@ function MessageRow({
     }
     const detail = productDetailFromResult(result);
     if (detail) {
+      if (showSet && !showSet.has(detail.id)) continue;
       blocks.push({ kind: "detail", detail });
       continue;
     }
-    const group = productsFromResult(result);
+    let group = productsFromResult(result);
     if (!group) continue;
+    // Drop the cards the agent curated out; keep the survivors in search order.
+    if (showSet) group = group.filter((p) => showSet.has(p.id));
+    if (group.length === 0) continue;
     blocks.push(
       group.length === 1
         ? { kind: "detail", detail: detailFromProduct(group[0]) }
@@ -741,11 +759,15 @@ function CyclingGreeting({ name }: { name: string | null }) {
 }
 
 /**
- * The welcome screen — the original centered, logo-led hero, now with a personal
- * and present greeting (name from auth + the Asia/Colombo clock) and merchandised
- * entry tiles (custom icons, no emoji) whose last tile is memory-aware.
+ * The welcome screen — a centered, logo-led hero with a personal, present
+ * greeting (name from auth + the Asia/Colombo clock). The merchandised entry
+ * points (custom icons, no emoji; the last one is memory-aware) render as the
+ * concierge menu on the gold thread on mobile — a vertical spine of quiet
+ * node-rows, sized so the whole hero owns the viewport — and as the roomier
+ * 2×2 horizontal cards from sm: up.
  */
 function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
+  const reduce = useReducedMotion();
   const { displayName } = useAuth();
   const now = useColomboNow();
   const firstName = displayName ? displayName.split(/\s+/)[0] : null;
@@ -765,15 +787,17 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         transition={{ duration: 0.6, ease: easeOut }}
         className="relative flex items-center justify-center"
       >
-        <BrandMark className="kp-breathe h-[4.4rem] w-[4.4rem] rounded-full shadow-lift ring-1 ring-kapruka-gold/50 sm:h-[5.6rem] sm:w-[5.6rem]" />
+        <BrandMark className="kp-breathe h-16 w-16 rounded-full shadow-lift ring-1 ring-kapruka-gold/50 sm:h-[5.6rem] sm:w-[5.6rem]" />
       </motion.div>
 
-      {/* Eyebrow — the brand name, quiet purple, spaced */}
+      {/* Eyebrow — the brand name, quiet purple, spaced. Desktop only: the
+          mobile header already carries the mark + "Genie", and a third brand
+          statement in one viewport reads like filler, not confidence. */}
       <motion.span
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.08, ease: easeOut }}
-        className="mt-4 text-overline uppercase tracking-[0.22em] text-kapruka-purple/70 sm:mt-5"
+        className="mt-5 hidden text-overline uppercase tracking-[0.22em] text-kapruka-purple/70 sm:block"
       >
         Kapruka Genie
       </motion.span>
@@ -782,7 +806,7 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, delay: 0.12, ease: easeOut }}
-        className="kap-wonk mt-2 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink sm:mt-3"
+        className="kap-wonk mt-5 flex min-h-[1.3em] items-center justify-center font-display text-display text-ink sm:mt-3"
       >
         <CyclingGreeting name={firstName} />
       </motion.h2>
@@ -797,8 +821,10 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         {question}
       </motion.p>
 
-      {/* The gold thread's first appearance — draws itself once, on arrival. */}
-      <SectionRule className="mt-4 h-px w-20 sm:mt-5" delay={0.3} />
+      {/* The gold thread's first appearance — draws itself once, on arrival.
+          Desktop only: on mobile the thread debuts as the concierge menu's
+          vertical spine below, so it isn't introduced twice. */}
+      <SectionRule className="mt-5 hidden h-px w-20 sm:block" delay={0.3} />
 
       <motion.p
         initial={{ opacity: 0, y: 10 }}
@@ -812,9 +838,46 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
         online store.
       </motion.p>
 
-      {/* Entry tiles — a compact 2×2 grid on mobile (all four visible at a
-          glance), the roomier horizontal cards from sm: up. */}
-      <div className="mt-6 grid w-full max-w-xl grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
+      {/* Entry points. Mobile: the concierge menu on the gold thread — a
+          vertical spine (the thread's first appearance here) connecting four
+          quiet rows, the same node-on-a-thread grammar as AgentActivity, the
+          tracking timeline, and the PayDocket. Rows are bare on the canvas (no
+          card boxes): compact enough that the whole hero owns the viewport. */}
+      <div className="relative mt-6 w-full max-w-[23rem] sm:hidden">
+        {/* The spine — draws itself once, top to bottom, from the first node's
+            center to the last's (PayDocket vocabulary). Behind the nodes; their
+            canvas-colored rings mask it where they sit. */}
+        <motion.span
+          aria-hidden
+          initial={reduce ? { scaleY: 1 } : { scaleY: 0 }}
+          animate={{ scaleY: 1 }}
+          transition={{ duration: 0.7, delay: 0.35, ease: easeOut }}
+          style={{ originY: 0 }}
+          className="absolute bottom-7 left-7 top-7 w-[2px] -translate-x-1/2 rounded-full bg-gradient-to-b from-kapruka-gold/70 via-kapruka-gold/45 to-kapruka-gold/70"
+        />
+        {suggestions.map((s, i) => (
+          <motion.button
+            key={s.text}
+            type="button"
+            onClick={() => onSuggestion(s.prompt)}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.42 + i * 0.09, ease: easeOut }}
+            className="group flex min-h-14 w-full items-center gap-3.5 rounded-2xl px-2 py-2 text-left transition-all duration-150 active:scale-[0.98] active:bg-kapruka-purple-soft/60"
+          >
+            <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-kapruka-purple-soft text-kapruka-purple ring-4 ring-kapruka-bg">
+              <s.Icon className="h-[1.15rem] w-[1.15rem]" />
+            </span>
+            <span className="min-w-0 flex-1 text-body font-medium leading-snug text-ink">
+              {s.text}
+            </span>
+            <ArrowIcon className="h-4 w-4 shrink-0 text-ink-faint transition-colors duration-150 group-active:text-kapruka-purple" />
+          </motion.button>
+        ))}
+      </div>
+
+      {/* Desktop: the roomier horizontal entry cards, 2×2. */}
+      <div className="mt-8 hidden w-full max-w-xl grid-cols-2 gap-3 sm:grid">
         {suggestions.map((s, i) => (
           <motion.button
             key={s.text}
@@ -823,20 +886,20 @@ function EmptyState({ onSuggestion }: { onSuggestion: (t: string) => void }) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.34 + i * 0.07, ease: easeOut }}
-            className="group relative flex flex-col items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card p-3.5 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-purple/30 hover:shadow-lift sm:flex-row sm:items-center sm:gap-4 sm:p-4"
+            className="group relative flex items-center gap-4 rounded-2xl border border-kapruka-line bg-kapruka-card p-4 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-kapruka-purple/30 hover:shadow-lift active:translate-y-0 active:scale-[0.98]"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple-soft text-kapruka-purple transition-colors duration-300 sm:h-11 sm:w-11">
-              <s.Icon className="h-[1.15rem] w-[1.15rem] sm:h-5 sm:w-5" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple-soft text-kapruka-purple transition-colors duration-300">
+              <s.Icon className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-overline uppercase text-kapruka-purple/70">
                 {s.eyebrow}
               </span>
-              <span className="mt-0.5 block text-caption leading-snug text-ink sm:text-body">
+              <span className="mt-0.5 block text-body leading-snug text-ink">
                 {s.text}
               </span>
             </span>
-            <ArrowIcon className="hidden h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:text-kapruka-purple group-hover:opacity-100 sm:block" />
+            <ArrowIcon className="h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:text-kapruka-purple group-hover:opacity-100" />
           </motion.button>
         ))}
       </div>

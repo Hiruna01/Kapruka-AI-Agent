@@ -31,6 +31,7 @@ import {
 import {
   buildProductLedger,
   parseHideProductsDirective,
+  parseShowProductsDirective,
   productsFromResult,
   productDetailFromResult,
 } from "@/lib/products";
@@ -411,6 +412,9 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         // irrelevant (or the store doesn't carry the item), so the carousel /
         // detail cards are suppressed and only its honest reply remains.
         const hideParse = parseHideProductsDirective(placeParse.cleanedText);
+        // [[show_products:id,…]] — the agent kept SOME results and dropped the
+        // rest as junk; the client renders only the whitelisted cards.
+        const showParse = parseShowProductsDirective(hideParse.cleanedText);
 
         // Any agent checkout directive means checkout is underway — turn on the
         // cart-sync (so the draft carries the bag) even when the user got here by
@@ -504,7 +508,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         // Replace raw with the fully cleaned text, drop the live activity
         // surface, and commit memory-recall chips, the "Who's this for?" chooser
         // flag, the final-stage delivery-calendar flag, and the hide-products flag.
-        raw = hideParse.cleanedText;
+        raw = showParse.cleanedText;
         patch({
           activities: [],
           streaming: false,
@@ -512,6 +516,7 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
           showRecipientChooser: chooserParse.showChooser && hasChooserOptions,
           showDeliveryCalendar: calendarParse.showCalendar,
           hideProducts: hideParse.hide,
+          shownProductIds: showParse.ids ?? undefined,
         });
       };
 

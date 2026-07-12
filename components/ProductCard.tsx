@@ -47,6 +47,7 @@ export default function ProductCard({
     <motion.div
       variants={item}
       whileHover={{ y: -6 }}
+      whileTap={{ scale: 0.985 }}
       transition={{ type: "spring", stiffness: 320, damping: 26 }}
       onClick={() => onSelect(product.id)}
       role="button"
@@ -163,7 +164,7 @@ export default function ProductCard({
               if (!added) flyToBag(e.currentTarget);
               setAdded(true);
             }}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:bg-kapruka-card-muted disabled:text-muted-text disabled:shadow-none disabled:hover:translate-y-0"
           >
             {added ? <CheckIcon /> : <BagIcon />}
           </button>

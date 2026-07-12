@@ -41,6 +41,9 @@ interface StoredMessageMeta {
   /** Mismatched search results the agent suppressed — keep them hidden on restore
    *  (toolResults are stored, so without this the junk cards would reappear). */
   hideProducts?: boolean;
+  /** Agent-curated carousel whitelist — keep only these ids visible on restore
+   *  (toolResults hold the full list, so without this the junk cards reappear). */
+  shownProductIds?: string[];
 }
 
 /** Project a live ChatMessage down to its persistable form. */
@@ -52,6 +55,7 @@ export function serializeMessage(m: ChatMessage): StoredChatMessage {
   if (m.payLinkOrder) meta.payLinkOrder = m.payLinkOrder;
   if (m.hidden) meta.hidden = true;
   if (m.hideProducts) meta.hideProducts = true;
+  if (m.shownProductIds?.length) meta.shownProductIds = m.shownProductIds;
   return { id: m.id, role: m.role, content: m.content, meta };
 }
 
@@ -69,6 +73,7 @@ export function deserializeMessage(s: StoredChatMessage): ChatMessage {
     ...(meta.payLinkOrder ? { payLinkOrder: meta.payLinkOrder } : {}),
     ...(meta.hidden ? { hidden: true } : {}),
     ...(meta.hideProducts ? { hideProducts: true } : {}),
+    ...(meta.shownProductIds?.length ? { shownProductIds: meta.shownProductIds } : {}),
   };
 }
 

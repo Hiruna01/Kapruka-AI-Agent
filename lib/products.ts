@@ -44,6 +44,46 @@ export function parseHideProductsDirective(text: string): {
   return { hide, cleanedText };
 }
 
+/**
+ * Agent → client: render ONLY these product ids from this turn's carousel. The
+ * search is keyword-loose and usually mixes a few genuine matches in with junk
+ * (a "flowers" search returning a rose bouquet AND a garden hose). The
+ * deterministic `trimSearchResults` catches name-obvious junk, but the agent —
+ * which sees every result and judges each against what the customer actually
+ * asked for — is the finer filter. When SOME (not all) results fit, it appends
+ * `[[show_products:id1,id2,…]]` and the client drops the cards it didn't list.
+ * `[[hide_products]]` remains the "none of them fit" case; neither = show all.
+ */
+const SHOW_PRODUCTS_DIRECTIVE = /\[\[\s*show_products\s*:\s*([^\]]*?)\s*\]\]/gi;
+
+/**
+ * Parse a (possibly still-streaming) `[[show_products:…]]` marker into an id
+ * whitelist and strip it from the text. Only a COMPLETE marker (with its closing
+ * `]]`) matches, so a half-typed one never briefly hides cards that are about to
+ * be listed. Multiple markers union. Returns `ids: null` when no complete,
+ * non-empty marker is present → the client shows every card.
+ */
+export function parseShowProductsDirective(text: string): {
+  ids: string[] | null;
+  cleanedText: string;
+} {
+  SHOW_PRODUCTS_DIRECTIVE.lastIndex = 0;
+  const ids: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = SHOW_PRODUCTS_DIRECTIVE.exec(text)) !== null) {
+    for (const raw of match[1].split(",")) {
+      const id = raw.trim();
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+  }
+  const cleanedText = text
+    .replace(SHOW_PRODUCTS_DIRECTIVE, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { ids: ids.length > 0 ? ids : null, cleanedText };
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 //  Search-result trim
 //
@@ -70,6 +110,30 @@ const QUERY_STOPWORDS = new Set([
   "nice", "gift", "gifts", "set",
 ]);
 
+/**
+ * Curated synonym groups for Kapruka's dominant gift categories. Product NAMES
+ * are marketing names — a "flowers" search returns "Bliss 16 Pink Roses", a
+ * "cake" search returns "Floral Fantasy" — so a bare query-token name test drops
+ * the genuine matches and the trim then bails out (keeping the whole list, junk
+ * included). Mapping a category token to the words that ACTUALLY appear in those
+ * names lets real matches survive the trim, which in turn lets the obvious junk
+ * be dropped. Keep this conservative and high-signal: a loose synonym re-admits
+ * junk. A query token that isn't a key here matches on the token itself.
+ */
+const CATEGORY_SYNONYMS: Record<string, string[]> = {
+  flower: ["flower", "bloom", "bouquet", "rose", "lily", "orchid", "carnation",
+    "tulip", "gerbera", "anthurium", "arrangement", "posy"],
+  cake: ["cake", "gateau", "cheesecake", "cupcake", "pastry", "torte"],
+  chocolate: ["chocolate", "choc", "truffle", "praline", "ferrero", "toblerone",
+    "lindt", "cadbury"],
+  perfume: ["perfume", "fragrance", "cologne", "scent", "edt", "edp"],
+  tea: ["tea", "dilmah", "teabag"],
+  wine: ["wine", "merlot", "cabernet", "chardonnay", "shiraz", "sauvignon"],
+  toy: ["toy", "doll", "teddy", "lego", "puzzle", "figure"],
+  fruit: ["fruit", "apple", "mango", "grape", "berry", "hamper", "basket"],
+  watch: ["watch", "timepiece", "wristwatch"],
+};
+
 /** Core lowercase tokens of a search query (filler and 1-char noise dropped). */
 function queryTokens(query: string): string[] {
   return query
@@ -78,23 +142,42 @@ function queryTokens(query: string): string[] {
     .filter((t) => t.length >= 2 && !QUERY_STOPWORDS.has(t));
 }
 
-/** True when a product name contains any query token (plural-tolerant both ways). */
-function nameMatchesQuery(name: string, tokens: string[]): boolean {
+/** Terms whose presence in a NAME counts as satisfying `token` — the token plus
+ *  any curated category synonyms (singular/plural folded for the lookup). */
+function acceptedTerms(token: string): string[] {
+  const singular = token.endsWith("s") && token.length > 2 ? token.slice(0, -1) : token;
+  return CATEGORY_SYNONYMS[token] ?? CATEGORY_SYNONYMS[singular] ?? [token];
+}
+
+/** True when `name` contains `term` (plural-tolerant both ways). */
+function nameHasTerm(name: string, term: string): boolean {
+  if (name.includes(term)) return true; // "blender" ⊂ "hand blenders"
+  const singular = term.endsWith("s") ? term.slice(0, -1) : null;
+  return singular !== null && singular.length >= 2 && name.includes(singular); // "roses" → "rose"
+}
+
+/** How many DISTINCT query concepts (each token via its synonym group) the name
+ *  hits. 0 means the name is unrelated to everything the customer typed. */
+function relevanceScore(name: string, tokens: string[]): number {
   const n = name.toLowerCase();
-  return tokens.some((t) => {
-    if (n.includes(t)) return true; // "blender" ⊂ "hand blenders"
-    const singular = t.endsWith("s") ? t.slice(0, -1) : null;
-    return singular !== null && singular.length >= 2 && n.includes(singular); // "biscuits" → "biscuit"
-  });
+  let score = 0;
+  for (const t of tokens) {
+    if (acceptedTerms(t).some((term) => nameHasTerm(n, term))) score += 1;
+  }
+  return score;
 }
 
 /**
- * Trim a `kapruka_search_products` payload to the results whose NAME matches
- * the query, so the carousel shows only plausible matches. Conservative by
- * design: returns the payload UNTOUCHED when the query yields no usable tokens,
- * the list is already small, nothing would be dropped, or fewer than
- * TRIM_MIN_KEEP results would survive (synonym-named products must not be
- * over-filtered — the agent + [[hide_products]] remain the backstop there).
+ * Trim a `kapruka_search_products` payload to the results whose NAME is relevant
+ * to the query, so the carousel shows only plausible matches. Each result is
+ * SCORED by how many query concepts (tokens, expanded through CATEGORY_SYNONYMS)
+ * its name hits; anything scoring 0 is dropped. Original order is preserved — the
+ * search already ranks by relevance and re-sorting on a crude score would hurt
+ * merchandising. Conservative by design: returns the payload UNTOUCHED when the
+ * query yields no usable tokens, the list is already small, NOTHING scores (the
+ * concepts just aren't in any name — synonym-named goods, or a non-Latin query),
+ * nothing would be dropped, or fewer than TRIM_MIN_KEEP results would survive
+ * (the agent + [[show_products]] / [[hide_products]] remain the backstop there).
  * Never mutates the input. Pure + client-safe.
  */
 export function trimSearchResults(query: unknown, data: unknown): unknown {
@@ -103,10 +186,16 @@ export function trimSearchResults(query: unknown, data: unknown): unknown {
   if (!Array.isArray(results) || results.length <= TRIM_MIN_KEEP) return data;
   const tokens = queryTokens(query);
   if (tokens.length === 0) return data;
-  const kept = results.filter((r) => {
+
+  const scored = results.map((r) => {
     const name = (r as { name?: unknown } | null)?.name;
-    return typeof name === "string" && nameMatchesQuery(name, tokens);
+    return typeof name === "string" ? relevanceScore(name, tokens) : 0;
   });
+  // Nothing scored — the query's concepts aren't in ANY name, so the trim can't
+  // judge relevance here. Bail out and leave it to the agent's own filtering.
+  if (!scored.some((s) => s > 0)) return data;
+
+  const kept = results.filter((_, i) => scored[i] > 0);
   if (kept.length < TRIM_MIN_KEEP || kept.length === results.length) return data;
   return { ...(data as Record<string, unknown>), results: kept };
 }
@@ -283,9 +372,20 @@ export function buildProductLedger(
 ): string | null {
   const carousels: KaprukaProduct[][] = [];
   for (const m of messages) {
+    // Mirror what the customer actually SEES: a turn the agent flagged as a
+    // mismatch shows no carousel, and a curated turn ([[show_products:…]]) shows
+    // only its whitelisted ids. Building the ledger from that same view keeps
+    // next-turn position references ("the 3rd one") aligned with the screen.
+    if (m.hideProducts) continue;
+    const showSet =
+      m.shownProductIds && m.shownProductIds.length > 0
+        ? new Set(m.shownProductIds)
+        : null;
     for (const r of m.toolResults ?? []) {
-      const group = productsFromResult(r);
-      if (group) carousels.push(group);
+      let group = productsFromResult(r);
+      if (!group) continue;
+      if (showSet) group = group.filter((p) => showSet.has(p.id));
+      if (group.length > 0) carousels.push(group);
     }
   }
   const recent = carousels.slice(-MAX_CAROUSELS);

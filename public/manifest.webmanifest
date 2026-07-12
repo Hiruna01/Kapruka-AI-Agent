@@ -1,0 +1,16 @@
+{
+  "name": "Kapruka Genie",
+  "short_name": "Genie",
+  "description": "Your personal shopping genie — discover and order from Kapruka, Sri Lanka's largest e-commerce platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#422A70",
+  "icons": [
+    {
+      "src": "/kapruka-logo.png",
+      "sizes": "225x225",
+      "type": "image/png"
+    }
+  ]
+}

@@ -46,7 +46,7 @@ export default function ChatHeader({
           onClick={onOpenSidebar}
           title="Open menu"
           aria-label="Open menu"
-          className="block shrink-0 rounded-lg transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 lg:hidden"
+          className="block shrink-0 rounded-lg transition-transform hover:scale-105 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-kapruka-purple/30 lg:hidden"
         >
           <BrandMark className="h-8 w-8 rounded-lg shadow-soft" />
         </button>
@@ -68,7 +68,7 @@ export default function ChatHeader({
           title="Your cart"
           data-bag-target=""
           aria-label={`Your cart${cartCount > 0 ? ` (${cartCount} items)` : ""}`}
-          className="relative inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-kapruka-line bg-kapruka-card px-3 text-caption font-semibold text-kapruka-purple shadow-soft transition-all hover:-translate-y-px hover:border-kapruka-purple/30 sm:px-4"
+          className="relative inline-flex h-[42px] shrink-0 items-center gap-2 rounded-xl border border-kapruka-line bg-kapruka-card px-3 text-caption font-semibold text-kapruka-purple shadow-soft transition-all hover:-translate-y-px hover:border-kapruka-purple/30 active:translate-y-0 active:scale-95 sm:px-4"
         >
           <svg
             viewBox="0 0 24 24"

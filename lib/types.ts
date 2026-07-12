@@ -82,6 +82,11 @@ export interface ChatMessage {
    *  judged the search results irrelevant (parsed from [[hide_products]]), so the
    *  UI never shows mismatched cards next to a "we don't have it" reply. */
   hideProducts?: boolean;
+  /** Agent-curated carousel: render ONLY these product ids from this turn's
+   *  search results (parsed from [[show_products:…]]). Set when SOME results fit
+   *  but others are junk; the client drops the cards not listed here. Undefined
+   *  or empty = show every card. */
+  shownProductIds?: string[];
 }
 
 /**

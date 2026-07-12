@@ -45,6 +45,7 @@ import {
   getAppSettings,
   resolveUserWithRole,
 } from "@/lib/supabase/settings-server";
+import { guardApi } from "@/lib/api-guard";
 import { WORKING_ACTIVITY_ID } from "@/lib/types";
 import type { ChatStreamEvent, ToolResult, ToolUse } from "@/lib/types";
 
@@ -90,6 +91,32 @@ const IDLE_TIMEOUT_MS = 45000;
 // Current version (2025-11-20): tool config moved out of the server definition
 // into an `mcp_toolset` in the `tools` array (see MCP_TOOLS below).
 const MCP_BETA = "mcp-client-2025-11-20";
+
+// ── Abuse guards (defense-in-depth over the DB-backed daily limit) ───────────
+// A per-IP burst floor: stops a rapid-fire script from draining the Anthropic
+// balance even if the daily-limit table is unreachable (that gate fails open).
+// Generous enough for a real conversation (each turn is one request).
+const RATE_LIMIT = 30; // requests…
+const RATE_WINDOW_MS = 60_000; // …per minute per IP
+
+// Payload caps — reject clearly-abusive bodies (megabyte bombs / huge histories)
+// while staying well above any legitimate long conversation. Only trips on abuse.
+const MAX_BODY_BYTES = 512 * 1024; // 512 KB via Content-Length
+const MAX_MESSAGES = 200; // ~100 turns
+const MAX_CONTENT_CHARS = 20_000; // per message
+const MAX_TOTAL_CHARS = 500_000; // whole conversation
+
+/** True when the messages payload is within the abuse caps. */
+function withinSizeCaps(messages: ChatMessage[]): boolean {
+  if (messages.length > MAX_MESSAGES) return false;
+  let total = 0;
+  for (const m of messages) {
+    if (m.content.length > MAX_CONTENT_CHARS) return false;
+    total += m.content.length;
+    if (total > MAX_TOTAL_CHARS) return false;
+  }
+  return true;
+}
 
 // This whole string is STATIC and cacheable — the cache_control breakpoint is
 // placed at the end of it (and after the tool defs) below. Everything dynamic —
@@ -143,7 +170,8 @@ You run one continuous conversation with two modes. You are the same person in b
 - \`price.amount\` is already whole rupees (6850 means Rs 6,850). \`rating\` is often missing — just skip it when it's absent.
 - The \`category\` field is unreliable (often a generic "General") — don't rely on it to describe or filter items.
 - **The search is keyword-loose and often returns the WRONG things** — a "cooking oil" search can surface a flower lamp; a "vegetable oil" search can pull up fresh veggie packs; a blender search can return coconut milk powder. After EVERY search, look at what actually came back and judge each item against what the customer asked for. Treat a result as a real match ONLY if it genuinely is the kind of thing they want.
-- **If nothing genuinely matches, say so — plainly and briefly — and HIDE the cards.** First try ONE refined search (a synonym, a brand, a broader/narrower term). If it still comes back empty or irrelevant, tell the customer Kapruka doesn't seem to have it ("I can't find cooking oil on Kapruka right now"), optionally offer a real alternative or to look for something related, and append the hidden directive \`[[hide_products]]\` at the very END of your message — that stops the app from showing the mismatched cards next to your reply. NEVER present unrelated items as if they fit, never invent a product the tools didn't return, and don't bury the answer in a wall of caveats. Use \`[[hide_products]]\` ONLY when no result is a real match — never on a turn where you're genuinely showing relevant products. Like the other hidden directives, never explain it or show the marker to the customer.
+- **When SOME results fit but others are junk, show ONLY the ones that fit.** This is the common case — a search returns a few genuine matches mixed with unrelated items. Decide which result ids genuinely match what the customer asked for, and append the hidden directive \`[[show_products:id1,id2,id3]]\` at the very END of your message, listing ONLY those ids (comma-separated, taken exactly from the search result). The app then shows just those cards and drops the rest, so the customer never sees the junk. Recommend your pick from that curated set. If ALL the results genuinely fit, add nothing. Use \`[[show_products:…]]\` (keep some) and \`[[hide_products]]\` (keep none) as the two sides of the same judgment — never both in one message. Like the other hidden directives, never explain it or show an id to the customer.
+- **If NOTHING genuinely matches, say so — plainly and briefly — and HIDE the cards.** First try ONE refined search (a synonym, a brand, a broader/narrower term). If it still comes back empty or irrelevant, tell the customer Kapruka doesn't seem to have it ("I can't find cooking oil on Kapruka right now"), optionally offer a real alternative or to look for something related, and append the hidden directive \`[[hide_products]]\` at the very END of your message — that stops the app from showing the mismatched cards next to your reply. NEVER present unrelated items as if they fit, never invent a product the tools didn't return, and don't bury the answer in a wall of caveats. Use \`[[hide_products]]\` ONLY when no result is a real match — never on a turn where you're genuinely showing relevant products. Like the other hidden directives, never explain it or show the marker to the customer.
 - Never read out or summarise the raw \`summary\` field — it's keyword soup.
 
 ## Context the app gives you
@@ -305,6 +333,36 @@ export async function POST(request: Request) {
     );
   }
 
+  // Same-origin + per-IP burst guard, before any body parse or model call.
+  const guard = guardApi(request, {
+    bucket: "chat",
+    limit: RATE_LIMIT,
+    windowMs: RATE_WINDOW_MS,
+  });
+  if (!guard.ok) {
+    return NextResponse.json(
+      {
+        error:
+          guard.reason === "rate_limited"
+            ? "Too many requests — please slow down and try again shortly."
+            : "Request blocked.",
+      },
+      {
+        status: guard.status,
+        headers:
+          guard.status === 429
+            ? { "Retry-After": String(guard.retryAfterSec) }
+            : undefined,
+      },
+    );
+  }
+
+  // Reject an oversized body up front (cheap header check, before parsing).
+  const declaredLen = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "Request body is too large." }, { status: 413 });
+  }
+
   let body: ChatRequest;
   try {
     body = (await request.json()) as ChatRequest;
@@ -319,6 +377,13 @@ export async function POST(request: Request) {
           "Field 'messages' is required: a non-empty array of { role, content }.",
       },
       { status: 400 },
+    );
+  }
+
+  if (!withinSizeCaps(body.messages)) {
+    return NextResponse.json(
+      { error: "Conversation payload is too large." },
+      { status: 413 },
     );
   }
 

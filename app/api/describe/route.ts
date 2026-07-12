@@ -6,6 +6,13 @@ import {
   buildDescribeUserMessage,
   parseStructuredDescription,
 } from "@/lib/describe";
+import { guardApi } from "@/lib/api-guard";
+
+// Called when a shopper opens a product, so a real session hits it often —
+// a generous per-IP burst limit that still stops a scripted spray of the
+// (paid) Haiku call.
+const DESCRIBE_RATE_LIMIT = 60; // requests…
+const DESCRIBE_RATE_WINDOW_MS = 60_000; // …per minute per IP
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +32,26 @@ export const dynamic = "force-dynamic";
  */
 
 export async function POST(request: Request) {
+  // Same-origin + per-IP guard. On block we return the same { description: null }
+  // shape (with the status) so the client cleanly falls back to the raw copy.
+  const guard = guardApi(request, {
+    bucket: "describe",
+    limit: DESCRIBE_RATE_LIMIT,
+    windowMs: DESCRIBE_RATE_WINDOW_MS,
+  });
+  if (!guard.ok) {
+    return NextResponse.json(
+      { description: null },
+      {
+        status: guard.status,
+        headers:
+          guard.status === 429
+            ? { "Retry-After": String(guard.retryAfterSec) }
+            : undefined,
+      },
+    );
+  }
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return NextResponse.json({ description: null });
 

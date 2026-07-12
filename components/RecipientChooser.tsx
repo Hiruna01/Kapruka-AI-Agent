@@ -75,10 +75,10 @@ function Chip({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-caption font-medium transition-all ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-caption font-medium transition-all active:scale-95 ${
         subtle
           ? "border-kapruka-line bg-kapruka-card text-ink hover:border-kapruka-purple/40 hover:text-kapruka-purple"
-          : "border-transparent bg-kapruka-purple-soft text-kapruka-purple hover:bg-kapruka-purple hover:text-on-purple"
+          : "border-transparent bg-kapruka-purple-soft text-kapruka-purple hover:bg-kapruka-purple hover:text-on-purple active:bg-kapruka-purple active:text-on-purple"
       }`}
     >
       <span className="shrink-0" aria-hidden>

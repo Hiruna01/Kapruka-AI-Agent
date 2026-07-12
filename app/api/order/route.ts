@@ -9,6 +9,7 @@ import {
   resolveUserId,
   saveCheckoutProfile,
 } from "@/lib/supabase/memory-server";
+import { guardApi } from "@/lib/api-guard";
 import type { KaprukaOrderResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -98,7 +99,40 @@ async function recordIfPlaced(
   return NextResponse.json(outcome);
 }
 
+// Real orders + a shared 30/hour Kapruka cap → keep per-IP well under it. A
+// real shopper places one or two; this allows retries but blocks a spray.
+const ORDER_RATE_LIMIT = 5; // orders…
+const ORDER_RATE_WINDOW_MS = 10 * 60_000; // …per 10 minutes per IP
+
 export async function POST(request: Request) {
+  // Same-origin + per-IP guard — returned in this route's { result, error } shape.
+  const guard = guardApi(request, {
+    bucket: "order",
+    limit: ORDER_RATE_LIMIT,
+    windowMs: ORDER_RATE_WINDOW_MS,
+  });
+  if (!guard.ok) {
+    return NextResponse.json(
+      {
+        result: null,
+        error: {
+          code: guard.reason,
+          message:
+            guard.reason === "rate_limited"
+              ? "Too many order attempts — please wait a moment and try again."
+              : "Request blocked.",
+        },
+      },
+      {
+        status: guard.status,
+        headers:
+          guard.status === 429
+            ? { "Retry-After": String(guard.retryAfterSec) }
+            : undefined,
+      },
+    );
+  }
+
   let body: OrderRequest;
   try {
     body = (await request.json()) as OrderRequest;

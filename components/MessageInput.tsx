@@ -110,7 +110,7 @@ export default function MessageInput({
                 key={chip}
                 type="button"
                 onClick={() => onSend(chip)}
-                className="shrink-0 whitespace-nowrap rounded-full border border-kapruka-line bg-kapruka-card px-3.5 py-2 text-caption font-medium text-kapruka-purple shadow-soft transition-all hover:-translate-y-0.5 hover:border-kapruka-purple/30"
+                className="shrink-0 whitespace-nowrap rounded-full border border-kapruka-line bg-kapruka-card px-3.5 py-2 text-caption font-medium text-kapruka-purple shadow-soft transition-all hover:-translate-y-0.5 hover:border-kapruka-purple/30 active:translate-y-0 active:scale-95"
               >
                 {chip}
               </button>
@@ -142,7 +142,7 @@ export default function MessageInput({
             type="submit"
             disabled={!canSend}
             aria-label="Send message"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-kapruka-purple text-on-purple shadow-soft transition-all hover:-translate-y-0.5 hover:bg-kapruka-purple-hover active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-y-0"
           >
             {isLoading ? (
               <motion.span
@@ -167,9 +167,16 @@ export default function MessageInput({
           </button>
         </form>
 
+        {/* One short line on mobile (the two-line version cost ~30px of the
+            welcome screen's fold); the full sentence from sm: up. */}
         <p className="mt-2 text-center text-micro text-ink-faint">
-          Prices and stock come live from Kapruka. Orders are test-mode during
-          the challenge.
+          <span className="sm:hidden">
+            Live Kapruka prices · orders are test-mode.
+          </span>
+          <span className="hidden sm:inline">
+            Prices and stock come live from Kapruka. Orders are test-mode
+            during the challenge.
+          </span>
         </p>
       </div>
     </motion.div>

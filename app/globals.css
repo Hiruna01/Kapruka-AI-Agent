@@ -51,6 +51,9 @@
 
 * {
   box-sizing: border-box;
+  /* iOS paints a grey flash over every tap by default — the press states
+     (active: tints/scales) are the app's own feedback, so kill the flash. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -67,6 +70,8 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow: hidden;
+  /* No rubber-band overscroll revealing a void behind the 100dvh shell. */
+  overscroll-behavior: none;
 }
 
 @layer base {
