@@ -8,16 +8,20 @@ import {
 } from "framer-motion";
 import { useEffect } from "react";
 import BrandMark from "@/components/BrandMark";
+import SectionRule from "@/components/ui/SectionRule";
 
 /**
  * First-visit intro modal — a partial-screen, brand-led card over a blurred
  * backdrop that introduces the concierge, lists its features concisely, and
- * flags the demo phase. Dismissal is remembered in localStorage (versioned, so
- * a feature update can re-show it by bumping the key). Controlled by the parent
- * (`open`/`onClose`) so the same modal also backs a "What's this?" reopen.
+ * flags the demo phase. The feature list rides the app's signature gold thread
+ * (the AgentActivity / PayDocket grammar): a hairline draws down the node
+ * column and each feature sits on it as a lavender medallion. Dismissal is
+ * remembered in localStorage (versioned, so a feature update can re-show it by
+ * bumping the key). Controlled by the parent (`open`/`onClose`) so the same
+ * modal also backs a "What's this?" reopen.
  */
-// v2 — bumped for the "Kapruka Genie" rebrand so every browser meets the Genie once.
-export const INTRO_SEEN_KEY = "kapruka-intro-seen:v2";
+// v3 — bumped for the Gold Thread redesign so every browser meets the new intro once.
+export const INTRO_SEEN_KEY = "kapruka-intro-seen:v3";
 
 /** Whether this browser has already dismissed the intro. SSR → treat as seen
  *  (render nothing) so first paint matches and there's no flash. */
@@ -50,17 +54,17 @@ const FEATURES: Feature[] = [
   {
     Icon: BagIcon,
     title: "Shop by chatting",
-    body: "Search the real Kapruka catalogue — products, details, prices & delivery.",
+    body: "Search the real Kapruka catalogue — live products, prices and stock.",
   },
   {
     Icon: GiftIcon,
     title: "Gifting mode",
-    body: "Find the perfect gift by recipient and occasion, the easy way.",
+    body: "Shopping for someone? It switches to gifting on its own, guiding you by recipient and occasion.",
   },
   {
     Icon: GlobeIcon,
-    title: "Speaks your language",
-    body: "Chat in English, Sinhala, or Tanglish — whatever feels natural.",
+    title: "English · සිංහල · Tanglish",
+    body: "Chat in whatever language feels natural — it keeps up.",
   },
   {
     Icon: TruckIcon,
@@ -68,9 +72,14 @@ const FEATURES: Feature[] = [
     body: "Check delivery to any city and track your orders, right in the chat.",
   },
   {
+    Icon: CardIcon,
+    title: "Order in the chat",
+    body: "Add to bag, check out and get a secure pay link without leaving the conversation.",
+  },
+  {
     Icon: SparkleIcon,
     title: "Remembers you",
-    body: "Saves your preferences for one-tap Magic Checkout when you sign in.",
+    body: "Sign in and it saves your details for one-tap Magic Checkout and keeps your chat history.",
   },
 ];
 
@@ -94,6 +103,17 @@ export default function IntroNotice({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  // Entrance helper — a small upward fade, delayed for a staggered cascade.
+  // Reduced motion collapses to a plain (instant) appearance.
+  const rise = (delay: number) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 0, y: 8 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.4, delay, ease: EASE },
+        };
 
   return (
     <AnimatePresence>
@@ -134,21 +154,12 @@ export default function IntroNotice({
             // fold; sm:+ = the centered card. Only the middle section scrolls.
             className="relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-kapruka-line bg-kapruka-card shadow-lift sm:max-h-[90vh] sm:max-w-[28rem] sm:rounded-3xl"
           >
-            {/* Grabber — a REAL handle: drag down to dismiss (mobile only). */}
-            <div
-              aria-hidden
-              onPointerDown={(e) => dragControls.start(e)}
-              className="flex shrink-0 cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing sm:hidden"
-            >
-              <span className="h-1 w-9 rounded-full bg-kapruka-line" />
-            </div>
-
-            {/* Close X */}
+            {/* Close X — sits over the header stage, above everything. */}
             <button
               type="button"
               onClick={onClose}
               aria-label="Dismiss"
-              className="absolute right-3 top-3 z-10 rounded-full p-2.5 text-ink-faint transition-colors hover:bg-kapruka-card-muted hover:text-ink"
+              className="absolute right-3 top-3 z-20 rounded-full p-2.5 text-ink-faint transition-colors hover:bg-kapruka-card hover:text-ink"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -164,58 +175,114 @@ export default function IntroNotice({
               </svg>
             </button>
 
-            {/* Scrollable middle — header, features, disclaimer. On a normal
+            {/* Header stage — a purple-tinted band that lifts the brand crest
+                off the white body. Doesn't scroll (short viewports scroll the
+                middle only). */}
+            <div className="relative shrink-0 border-b border-kapruka-line bg-kapruka-bg-deep px-6 pb-6 pt-2 sm:px-7 sm:pt-8">
+              {/* Grabber — a REAL handle: drag down to dismiss (mobile only). */}
+              <div
+                aria-hidden
+                onPointerDown={(e) => dragControls.start(e)}
+                className="mb-3 flex cursor-grab touch-none justify-center active:cursor-grabbing sm:hidden"
+              >
+                <span className="h-1 w-9 rounded-full bg-kapruka-line" />
+              </div>
+
+              {/* Crest + wordmark. Side-by-side on mobile (reclaims vertical
+                  space); stacked-centered on sm+. */}
+              <div className="flex flex-col items-center text-center">
+                <div className="flex items-center gap-3.5 sm:flex-col sm:gap-0">
+                  <motion.div className="relative shrink-0" {...rise(0.02)}>
+                    <div
+                      aria-hidden
+                      className="absolute -inset-3 rounded-full bg-[radial-gradient(closest-side,rgb(var(--kap-gold)/0.22),rgb(var(--kap-purple)/0.08),transparent)] blur-lg"
+                    />
+                    <BrandMark className="relative h-12 w-12 rounded-full shadow-soft ring-1 ring-kapruka-gold/40 sm:h-14 sm:w-14" />
+                  </motion.div>
+                  <motion.h2
+                    id="intro-title"
+                    className="font-display text-heading text-ink sm:mt-4 sm:text-title"
+                    {...rise(0.08)}
+                  >
+                    Meet Kapruka Genie
+                  </motion.h2>
+                </div>
+                <motion.p
+                  className="mt-3 max-w-[22rem] text-balance text-caption leading-relaxed text-ink/75"
+                  {...rise(0.14)}
+                >
+                  Your personal AI shopping concierge for Kapruka — Sri
+                  Lanka&rsquo;s largest online store. Just tell it what you need.
+                </motion.p>
+                {/* The gold thread's first appearance — draws itself once. */}
+                <SectionRule className="mt-4 h-px w-16" delay={reduce ? 0 : 0.2} />
+              </div>
+            </div>
+
+            {/* Scrollable middle — the feature rail + disclaimer. On a normal
                 phone nothing actually scrolls; this is the safety valve for
                 short viewports. */}
-            <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-4 sm:px-7 sm:pt-7">
-            {/* Brand header — circular crest with a hairline gold ring. */}
-            <div className="flex flex-col items-center text-center">
+            <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-5 sm:px-7 sm:pt-6">
+              {/* Features ride the gold thread — a hairline draws down the node
+                  column and each feature sits on it as a lavender medallion. */}
               <div className="relative">
-                <div
-                  aria-hidden
-                  className="absolute -inset-3 rounded-full bg-[radial-gradient(closest-side,rgb(var(--kap-gold)/0.2),rgb(var(--kap-purple)/0.08),transparent)] blur-lg"
-                />
-                <BrandMark className="relative h-14 w-14 rounded-full shadow-soft ring-1 ring-kapruka-gold/40" />
+                {!reduce && (
+                  <motion.span
+                    aria-hidden
+                    initial={{ scaleY: 0 }}
+                    animate={{ scaleY: 1 }}
+                    transition={{ duration: 0.6, delay: 0.24, ease: EASE }}
+                    style={{ originY: 0 }}
+                    className="absolute bottom-[22px] left-[18px] top-[18px] w-[2px] -translate-x-1/2 rounded-full bg-gradient-to-b from-kapruka-gold/70 via-kapruka-gold/45 to-kapruka-gold/15"
+                  />
+                )}
+                <ul className="relative flex flex-col gap-4">
+                  {FEATURES.map((f, i) => (
+                    <motion.li
+                      key={f.title}
+                      className="flex items-start gap-3.5"
+                      {...(reduce
+                        ? {}
+                        : {
+                            initial: { opacity: 0, x: -6 },
+                            animate: { opacity: 1, x: 0 },
+                            transition: {
+                              duration: 0.32,
+                              delay: 0.3 + i * 0.06,
+                              ease: EASE,
+                            },
+                          })}
+                    >
+                      {/* Node on the thread — the solid fill masks the line
+                          behind it (AgentActivity grammar). */}
+                      <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-kapruka-purple-soft text-kapruka-purple ring-1 ring-kapruka-line">
+                        <f.Icon className="h-[1.15rem] w-[1.15rem]" />
+                      </span>
+                      <span className="min-w-0 pt-0.5">
+                        <span className="block text-caption font-semibold text-ink">
+                          {f.title}
+                        </span>
+                        <span className="mt-0.5 block text-caption leading-snug text-muted-text">
+                          {f.body}
+                        </span>
+                      </span>
+                    </motion.li>
+                  ))}
+                </ul>
               </div>
-              <h2
-                id="intro-title"
-                className="mt-4 font-display text-heading text-ink sm:text-title"
+
+              {/* Demo-phase disclaimer — quiet neutral strip. */}
+              <motion.div
+                className="mt-5 flex items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-3"
+                {...rise(0.68)}
               >
-                Meet Kapruka Genie
-              </h2>
-              <p className="mt-2 max-w-[22rem] text-balance text-caption leading-relaxed text-ink/75">
-                Your personal shopping companion for Kapruka — Sri Lanka&rsquo;s
-                largest online store. Just tell it what you need.
-              </p>
-            </div>
-
-            {/* Features */}
-            <ul className="mt-5 flex flex-col gap-3 sm:mt-6 sm:gap-3.5">
-              {FEATURES.map((f) => (
-                <li key={f.title} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-kapruka-purple-soft text-kapruka-purple">
-                    <f.Icon className="h-[1.05rem] w-[1.05rem]" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-caption font-semibold text-ink">
-                      {f.title}
-                    </span>
-                    <span className="block text-caption leading-snug text-muted-text">
-                      {f.body}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            {/* Demo-phase disclaimer — quiet neutral strip. */}
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-kapruka-line bg-kapruka-card-muted px-3.5 py-3 sm:mt-6">
-              <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-text" />
-              <p className="text-caption leading-snug text-muted-text">
-                <span className="font-semibold text-ink">Demo preview.</span> Orders
-                are test-mode only — no real payment is taken and nothing ships.
-              </p>
-            </div>
+                <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-text" />
+                <p className="text-caption leading-snug text-muted-text">
+                  <span className="font-semibold text-ink">Demo preview.</span> Built
+                  for the Kapruka Agent Challenge — orders are test-mode only, so no
+                  real payment is taken and nothing ships.
+                </p>
+              </motion.div>
             </div>
 
             {/* Pinned footer — the CTA never scrolls out of reach. */}
@@ -279,6 +346,15 @@ function TruckIcon({ className }: { className?: string }) {
       <path d="M14 9h4l3 3v3h-7z" />
       <circle cx="7.5" cy="17.5" r="1.6" />
       <circle cx="17.5" cy="17.5" r="1.6" />
+    </svg>
+  );
+}
+
+function CardIcon({ className }: { className?: string }) {
+  return (
+    <svg {...BASE} className={className}>
+      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+      <path d="M2.5 9.5h19M6 14.5h4" />
     </svg>
   );
 }
