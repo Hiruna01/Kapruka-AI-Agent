@@ -14,6 +14,7 @@ import SignInNudge from "@/components/auth/SignInNudge";
 import IntroNotice, { hasSeenIntro, markIntroSeen } from "@/components/IntroNotice";
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
+  filterRecallChips,
   getClientSessionId,
   parseChooserDirective,
   parseRecallDirectives,
@@ -369,6 +370,9 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
       const toolResults: ToolResult[] = [];
       const activities: Activity[] = [];
       let payLink: string | null = null;
+      // Memory chips derived server-side when the agent forgot its own
+      // [[recall:…]] — used only if it emitted none (see finalize).
+      let fallbackRecalls: string[] = [];
       let streamErrored = false;
       // Index into `raw` of the intro↔recommendation split: frozen the moment the
       // first product-bearing tool result lands, so the UI renders the intro
@@ -512,7 +516,21 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
         patch({
           activities: [],
           streaming: false,
-          recalls: recallParse.recalls,
+          // The agent's own phrasing wins; the server backstop only fills in
+          // when it emitted no [[recall:…]] at all. Either way the chip policy
+          // applies (one per turn, glanceable length, and never the same fact
+          // twice in a conversation — unless this is the checkout moment).
+          recalls: filterRecallChips(
+            recallParse.recalls.length > 0 ? recallParse.recalls : fallbackRecalls,
+            {
+              alreadyShown: messagesRef.current.flatMap((m) => m.recalls ?? []),
+              isCheckoutTurn: Boolean(
+                forParse.target ||
+                  calendarParse.showCalendar ||
+                  chooserParse.showChooser,
+              ),
+            },
+          ),
           showRecipientChooser: chooserParse.showChooser && hasChooserOptions,
           showDeliveryCalendar: calendarParse.showCalendar,
           hideProducts: hideParse.hide,
@@ -645,6 +663,12 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
               case "pay_link":
                 payLink = event.url;
                 patch();
+                break;
+              case "recall":
+                // Server-derived chips — a backstop for a turn that used memory
+                // without emitting its own marker. finalize() only falls back to
+                // these when the agent supplied none.
+                fallbackRecalls = event.phrases;
                 break;
               case "error":
                 streamErrored = true;

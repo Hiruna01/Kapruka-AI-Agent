@@ -125,6 +125,214 @@ export function parseRecallDirectives(text: string): {
   return { recalls, cleanedText };
 }
 
+// ── Recall backstop ─────────────────────────────────────────────────────────
+//
+// The agent is told to append `[[recall:…]]` whenever a <memory> fact shaped its
+// reply, but that instruction competes with ~200 lines of other prompt and it
+// does get skipped — the reply personalises correctly while the chip silently
+// goes missing (exactly the feature we most want visible). So when a turn used
+// memory and emitted NO recall of its own, we derive the chips ourselves.
+//
+// DELIBERATELY CONSERVATIVE: it only fires on high-signal, distinctive facts —
+// allergies, dietary needs, a saved city, a favourite brand, a multi-word
+// preference — and never on a term the customer themselves just used (then the
+// agent is echoing them, not remembering). A missed chip is a small loss; a
+// chip claiming a recall that never happened is fake chrome, which this app
+// doesn't do.
+
+const MAX_FALLBACK_RECALLS = 1;
+const MIN_TERM_LENGTH = 3;
+
+/** "nuts" → ["nuts", "nut"], so a reply saying "nut-free" still matches. */
+function termVariants(term: string): string[] {
+  const t = term.trim().toLowerCase();
+  const out = [t];
+  if (t.endsWith("s") && t.length > 3) out.push(t.slice(0, -1));
+  return out.filter((v) => v.length >= MIN_TERM_LENGTH);
+}
+
+/**
+ * Whole-word-ish containment, case- and punctuation-insensitive. The boundary
+ * class is non-alphanumeric, so "nut" matches inside "nut-free" (a real phrasing
+ * the agent uses) but not inside "nutmeg".
+ */
+function mentionsAny(haystack: string, terms: string[]): boolean {
+  const hay = haystack.toLowerCase();
+  return terms.some((t) => {
+    const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${escaped}('?s)?([^a-z0-9]|$)`, "i").test(hay);
+  });
+}
+
+interface FallbackCandidate {
+  /** Accepted spellings of the memory value; any match counts. */
+  terms: string[];
+  /** The chip text shown to the customer. */
+  phrase: string;
+  /** Lower sorts first — an allergy is a better chip than a saved city. */
+  rank: number;
+}
+
+/**
+ * Derive recall chips for a reply that demonstrably leaned on <memory> but
+ * carried no `[[recall:…]]` of its own. `userText` is the customer's own latest
+ * message — any fact THEY just mentioned is excluded, since repeating it back
+ * isn't remembering.
+ *
+ * Pure and client-safe: same module as buildMemoryContext, testable in isolation.
+ */
+export function detectUsedMemoryFacts(
+  replyText: string,
+  memory: MemoryState,
+  userText = "",
+): string[] {
+  if (!replyText.trim()) return [];
+
+  const candidates: FallbackCandidate[] = [];
+
+  // NOTE: free-text `preferences` are deliberately NOT candidates. They're the
+  // most numerous facts but the least provable — a reply mentioning "fresh
+  // flowers" to a florist query hasn't necessarily remembered anything. Only
+  // constraints and identity-ish facts, which the agent could not have known
+  // without memory, earn a chip.
+  for (const r of memory.recipients) {
+    const who = r.name.trim();
+    if (!who) continue;
+    for (const allergy of r.allergies ?? []) {
+      const singular = allergy.trim().toLowerCase().replace(/s$/, "");
+      candidates.push({
+        terms: termVariants(allergy),
+        phrase: `Remembered ${who}'s ${singular} allergy`,
+        rank: 0,
+      });
+    }
+    for (const diet of r.dietary ?? []) {
+      candidates.push({
+        terms: termVariants(diet),
+        phrase: `Kept it ${diet.toLowerCase()} for ${who}`,
+        rank: 1,
+      });
+    }
+  }
+
+  const c = memory.customer;
+  if (c) {
+    for (const diet of c.dietary ?? []) {
+      candidates.push({
+        terms: termVariants(diet),
+        phrase: `Kept it ${diet.toLowerCase()}`,
+        rank: 1,
+      });
+    }
+    for (const brand of c.brands ?? []) {
+      candidates.push({
+        terms: termVariants(brand),
+        phrase: `You usually pick ${brand}`,
+        rank: 2,
+      });
+    }
+    if (c.default_city) {
+      candidates.push({
+        terms: termVariants(c.default_city),
+        phrase: `Delivering to ${c.default_city}, as usual`,
+        rank: 3,
+      });
+    }
+  }
+
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const cand of candidates.sort((a, b) => a.rank - b.rank)) {
+    if (out.length >= MAX_FALLBACK_RECALLS) break;
+    if (!mentionsAny(replyText, cand.terms)) continue;
+    if (mentionsAny(userText, cand.terms)) continue; // they said it, not us
+    const key = cand.phrase.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cand.phrase);
+  }
+  return out;
+}
+
+// ── Recall chip policy ──────────────────────────────────────────────────────
+//
+// A recall is a MOMENT of recognition, not a status bar. Left to the prompt
+// alone the agent swings between never chipping and chipping every turn — so
+// the limits live here, deterministically, where they can't drift:
+//
+//   • at most ONE chip per turn,
+//   • no chip longer than a glanceable phrase,
+//   • and never the same fact twice in one conversation — EXCEPT at checkout,
+//     where a saved address or an allergy re-earns its place because that's
+//     the moment the memory actually pays off.
+
+export const MAX_RECALL_CHIPS_PER_TURN = 1;
+/** Longer than this reads as a data dump, not a chip (~6 words). */
+export const MAX_RECALL_CHIP_LENGTH = 52;
+
+/** Scaffolding words that carry no fact — ignored when comparing two chips. */
+const CHIP_STOPWORDS = new Set([
+  "remembered", "remember", "using", "used", "your", "yours", "her", "his",
+  "their", "them", "the", "and", "for", "with", "of", "to", "it", "that",
+  "this", "you", "usually", "pick", "picks", "kept", "keep", "loves", "love",
+  "matches", "match", "preference", "preferences", "saved", "usual", "still",
+  "are", "is", "in", "on", "as", "like", "likes", "delivering", "delivery",
+]);
+
+/** The distinctive words of a chip — what actually identifies the fact. */
+function chipKey(phrase: string): Set<string> {
+  return new Set(
+    phrase
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 2 && !CHIP_STOPWORDS.has(w)),
+  );
+}
+
+/**
+ * Same underlying fact? Compared by CONTAINMENT, not equality, so a terse
+ * "Remembered Amma's nut allergy" is recognised as a repeat of the earlier,
+ * wordier "Matches Amma's love for eggless ribbon cake … and her nut allergy".
+ */
+function sameFact(a: Set<string>, b: Set<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  let overlap = 0;
+  for (const w of Array.from(a)) if (b.has(w)) overlap++;
+  return overlap / Math.min(a.size, b.size) >= 0.6;
+}
+
+/**
+ * Apply the chip policy to one turn's candidate phrases (whether they came from
+ * the agent's own `[[recall:…]]` or the server backstop).
+ *
+ * `alreadyShown` is every chip rendered earlier in this conversation.
+ * `isCheckoutTurn` lifts the repeat ban — see the note above.
+ *
+ * Pure: no React, no network, trivially testable.
+ */
+export function filterRecallChips(
+  phrases: string[],
+  opts: { alreadyShown: string[]; isCheckoutTurn?: boolean },
+): string[] {
+  // At checkout, past chips don't block a repeat — but we still never show the
+  // same fact twice within the one turn.
+  const blocked = opts.isCheckoutTurn ? [] : opts.alreadyShown.map(chipKey);
+  const out: string[] = [];
+
+  for (const phrase of phrases) {
+    if (out.length >= MAX_RECALL_CHIPS_PER_TURN) break;
+    const text = phrase.trim();
+    if (!text || text.length > MAX_RECALL_CHIP_LENGTH) continue;
+    const key = chipKey(text);
+    if (key.size === 0) continue;
+    if (blocked.some((prev) => sameFact(key, prev))) continue;
+    blocked.push(key);
+    out.push(text);
+  }
+  return out;
+}
+
 // Magic Checkout: at the start of checkout the agent asks "Who's this for?" and
 // appends `[[recipient_chooser]]`. The client renders quick-action chips ("For
 // me", "For Amma", "Someone new") from the saved profile — the agent never needs

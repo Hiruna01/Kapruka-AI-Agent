@@ -106,6 +106,10 @@ export type ChatStreamEvent =
   | { type: "tool_result"; result: ToolResult }
   | { type: "activity"; id: string; label: string; status: ActivityStatus }
   | { type: "pay_link"; url: string }
+  /** Memory-chip phrases derived server-side when the reply clearly used
+   *  <memory> but the agent forgot its own `[[recall:…]]` marker. The client
+   *  always prefers the agent's own recalls when it emitted any. */
+  | { type: "recall"; phrases: string[] }
   | { type: "done" }
   | {
       type: "error";

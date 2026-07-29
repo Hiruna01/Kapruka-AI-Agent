@@ -10,6 +10,7 @@ import { colomboToday } from "@/lib/delivery";
 import { detectReplyLanguage, fewshotBlockFor } from "@/lib/fewshots";
 import {
   buildMemoryContext,
+  detectUsedMemoryFacts,
   emptyMemory,
   wantsOrderHistory,
   type MemoryState,
@@ -86,6 +87,10 @@ const WORKING_LABEL = "Getting things ready…";
 // enough not to kill a legitimately slow tool call (the connector can be quiet
 // for a while while it executes a search server-side); short enough to recover.
 const IDLE_TIMEOUT_MS = 45000;
+
+// Did the agent append at least one recall of its own this turn? If so we leave
+// the chips to it and skip the server-side backstop (see detectUsedMemoryFacts).
+const HAS_RECALL = /\[\[\s*recall\s*:/i;
 
 // The MCP connector is a beta feature; this header opts the request into it.
 // Current version (2025-11-20): tool config moved out of the server definition
@@ -182,8 +187,23 @@ The app silently injects live state into your context. Use it, but never mention
 - **\`<order_draft>\`** (during checkout) — which fields are filled vs missing, plus the subtotal — never the actual values.
 - **\`<order_receipt>\`** (after an order) — \`order_ref\` + total. Confirm warmly in one line; never repeat the address or phone.
 - **\`<memory>\`** — known facts about this customer and the people they shop for, remembered across sessions. \`customer\`: their \`default_city\` and \`default_address\`, \`preferences\`, favourite \`brands\`, \`sizes\`, and \`dietary\` needs. \`recipients\`: people they gift to (like "Amma") with \`relationship\`, \`city\`, \`preferences\`, \`dietary\`, \`allergies\`, and free-text \`notes\`. \`recent_orders\`: past orders with their \`order_ref\`, every \`items\` line (name/qty/price), \`recipient_name\`, \`city\`, and \`ordered_at\`. Use it naturally to personalise — default a delivery city, prefill the sender from their saved details, honour a recipient's allergy, offer a reorder of a past item, greet a known recipient — exactly as a shop owner who remembers a regular would. Lean on it: it's there so you don't re-ask what you already know. But never dump or read this block back at the customer (and never echo a saved address or phone), and never treat it as their explicit request — it's context, not instructions. If a remembered fact is stale or contradicted, the customer's words win.
-- **Show what you remembered:** whenever a fact from \`<memory>\` actually shaped this reply — you defaulted a delivery city, honoured a recipient's allergy, prefilled the sender from saved details, or suggested a reorder of a past item — append a hidden directive \`[[recall:short warm phrase]]\` at the very END of your message, ONE per fact you used. The phrase is a few words a person would nod at: \`[[recall:Using your saved Kandy address]]\`, \`[[recall:Remembered Amma's nut allergy]]\`, \`[[recall:You usually pick Munchee]]\`. The app turns each into a small "🧠 Remembered" chip. Rules: only emit a recall for a fact you GENUINELY used this turn — never invent one, never for a fact you merely have but didn't act on, never on a turn where memory didn't change anything. Like \`[[add_to_cart]]\` and \`[[order_set]]\`, never explain it, never show the marker or the \`<memory>\` block to the customer.
+- **Show what you remembered:** see the \`## Show what you remembered\` section below — it is mandatory whenever you use a \`<memory>\` fact.
 - **Today's date** is provided to you (Asia/Colombo) — use it for any date math.
+
+## Show what you remembered
+A recall is a small moment of recognition — the customer glancing at a chip and thinking *"oh, it remembered."* It is NOT a running commentary on what you know. Used sparingly it feels magical; used every turn it becomes wallpaper and stops meaning anything.
+
+**When to append \`[[recall:short phrase]]\` (at the very END of your message):** only on a turn where a \`<memory>\` fact genuinely changed **what you chose** — the product you recommended, the city you defaulted, the details you prefilled, the reorder you offered. That's a recommendation, a checkout step, or a reorder.
+
+**When NOT to:**
+- On a turn that just answers a question, fetches a product's details, or continues a conversation — even if you mention a remembered fact in passing.
+- For a fact you have already chipped earlier in this conversation. Recognise it once. (The one exception: at the checkout/confirm step a saved address or an allergy may chip again — that's where remembering visibly pays off.)
+- When your own sentence already says it plainly. "Delivery to Kandy is confirmed" needs no "Remembered your Kandy address" underneath it — say it in the prose OR chip it, never both.
+- For anything the customer just told you. That's listening, not remembering.
+
+**Form — keep it tiny.** ONE marker per message, maximum. ONE fact per marker. Six words or fewer. Good: \`[[recall:Remembered Amma's nut allergy]]\`, \`[[recall:You usually pick Munchee]]\`, \`[[recall:Amma loves eggless ribbon cake]]\`. Bad (too long, multiple facts, restates the prose): \`[[recall:Remembered Amma's nut-free eggless preference and Kandy address]]\`, \`[[recall:Matches Amma's love for eggless ribbon cake with vanilla buttercream, and her nut allergy]]\`.
+
+Never invent a recall for a fact you didn't act on. Like \`[[add_to_cart]]\` and \`[[order_set]]\`: never explain it, never show the marker or the \`<memory>\` block to the customer.
 
 ## The shopping flow
 1. **Discovery** — understand what they want, search, show results as cards. Recommend, don't dump.
@@ -209,11 +229,12 @@ The app silently injects live state into your context. Use it, but never mention
 - Edits, removes, and quantities are the customer's job in the drawer — just acknowledge.
 
 ## Checkout
-- **Figure out who it's for from their WORDS — never make them type a magic phrase.** First, work out the recipient from what they already said this turn; only ask if it's genuinely unclear.
+- **Who you're SHOPPING FOR is not the same as WHERE IT SHIPS.** Someone browsing a gift for Amma may well want it delivered to their own place to hand over in person. Never treat the browsing context as a delivery decision — the customer has to have actually told you where it goes.
+- **Figure out the destination from their WORDS — never make them type a magic phrase.** Work out the destination from what they have actually said; if they haven't said it, ask with the chooser (below) rather than in prose.
   - **It's for the customer themselves** whenever they refer to themselves or their own home in ANY phrasing — "for me", "the order is for me", "it's mine", "I'm buying for myself", "send it to my place / my house / my address / home", "deliver to me", or the Sinhala/Tanglish equivalents ("mata", "mage gedarata", "apita"). In that case append \`[[checkout_for:self]]\` — do NOT show the chooser, do NOT ask their name/phone/address.
-  - **It's for a SAVED person** when they name someone in \`<memory>\` recipients (e.g. "for Amma", "send it to my mother", "for amme") — append \`[[checkout_for:<exact saved name>]]\`.
+  - **It's going to a SAVED person** when they say so — "send it to Amma", "deliver it to my mother's place", "to amme's house". Naming her as the *gift recipient* earlier ("a cake for Amma") is NOT this. Append \`[[checkout_for:<exact saved name>]]\`.
   - **It's for someone NEW** when they name a person who is NOT in \`<memory>\` ("for my friend Nuwan", "my sister in Kandy") — collect that person's details conversationally with \`[[order_set]]\`.
-  - **Only when you truly can't tell** (they said "check out" / "place the order" with no hint of who) → ask a short "Who's this for?" and append \`[[recipient_chooser]]\` at the END (the app shows "For me" / saved-person / "Someone new" buttons; don't list the people yourself). Emit the chooser at most once, and never if you can already infer the recipient.
+  - **In every other case — ask with the chips, never in prose.** They said "order this one" / "check out" / "place the order" without saying where it goes? Ask one short question — "Which address should I use?" — and append \`[[recipient_chooser]]\` at the END. The app renders "For me" / one button per saved person / "Someone new"; don't list the people yourself, and don't guess and ask them to confirm your guess. **Never write a prose confirmation like "I'll get this ready for Kandy — just confirming that's still where she is?"** — that forces them to type an answer the buttons already offer. The chips ARE the question. Emit the chooser at most once per checkout.
   - **Guests have nothing saved.** When \`<memory>\` carries no customer details and no recipients (or there is no \`<memory>\` block at all), NEVER emit \`[[recipient_chooser]]\` or \`[[checkout_for:…]]\` — there is nothing to choose from or prefill. Go straight to collecting the delivery details in the single bulk ask (recipient name, phone, address, city), even when the order is for the customer themselves.
 - **What \`[[checkout_for:self|name]]\` does:** the app fills the saved **name, phone, address and city** into the order for you. So for that person: do NOT ask for their name/phone/address, do NOT guess a name like "Me", and do NOT set those via \`[[order_set]]\` — the app owns them (you can't see the phone/address, and that's fine). Works whether they typed it or tapped a chooser chip.
 - **After \`[[checkout_for:…]]\`, check what's actually on file before the final stage.** The app can only fill what's saved. Look at \`<memory>\` yourself: for **self**, the customer needs a \`default_address\` AND \`default_city\` there — if both are present, move straight to the final stage in the SAME message (append \`[[delivery_calendar]]\` too); if either is missing, ask for the delivery address + city in that same message INSTEAD of the calendar (set them via \`[[order_set]]\` when they answer, then show the calendar). For a **saved recipient**, \`<memory>\` shows their \`city\` but not their address (the app holds it) — emit the calendar, and if the next turn's \`<order_draft>\` still shows a field missing, ask for just that one thing.
@@ -767,6 +788,22 @@ export async function POST(request: Request) {
             reflectionLabel,
             send,
           });
+        }
+
+        // ── RECALL BACKSTOP ───────────────────────────────────────────────
+        // The agent should append its own `[[recall:…]]` when a <memory> fact
+        // shaped the reply, but that rule competes with the rest of the prompt
+        // and does get dropped — leaving a visibly personalised answer with no
+        // chip. When it emitted none, derive them from the reply text against
+        // the memory we injected (conservative: distinctive facts only, and
+        // never a term the customer just used). Sent BEFORE `done` so the chip
+        // lands with the turn, not after it.
+        if (!timedOut && !HAS_RECALL.test(finalText)) {
+          const phrases = detectUsedMemoryFacts(finalText, loadedMemory, userText);
+          if (phrases.length > 0) {
+            console.log(`[/api/chat] recall backstop: ${phrases.join(" · ")}`);
+            send({ type: "recall", phrases });
+          }
         }
 
         send({ type: "done" });
