@@ -1272,6 +1272,38 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
     closeDetail();
   }, [closeDetail, session, setActiveChat]);
 
+  // Permanently delete a saved conversation from the sidebar. The row is removed
+  // optimistically (the list is enrichment — a stale row is worse than a brief
+  // flicker) and restored by a refetch if the server refuses.
+  //
+  // Deleting the chat currently in view also clears the transcript via
+  // newConversation(), which drops the active-chat pointer and resets the sync
+  // signature — without that, the next persist would re-create the session we
+  // just deleted.
+  const deleteChat = useCallback(
+    async (sessionId: string) => {
+      const token = session?.access_token;
+      if (!token) return;
+      // Don't delete the open chat mid-stream — the in-flight turn would sync it
+      // straight back. (The sidebar hides the control in this state too.)
+      if (isLoading && sessionId === activeChatRef.current) return;
+
+      setChatSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (sessionId === activeChatRef.current) newConversation();
+
+      try {
+        const res = await fetch(`/api/chats/${sessionId}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) void refreshChatList(); // server refused → put the row back
+      } catch {
+        void refreshChatList();
+      }
+    },
+    [isLoading, session, refreshChatList, newConversation],
+  );
+
   const handleNewConversation = useCallback(() => {
     newConversation();
     if (!window.matchMedia("(min-width: 1024px)").matches) {
@@ -1326,6 +1358,8 @@ export default function ChatContainer({ customerProfile }: ChatContainerProps = 
             sessions={chatSessions}
             activeChatId={activeChatId}
             onOpenChat={openChat}
+            onDeleteChat={deleteChat}
+            busy={isLoading}
             onShowAbout={() => setIntroOpen(true)}
           />
         )}

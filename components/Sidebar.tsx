@@ -56,6 +56,114 @@ function groupSessions(
   return groups;
 }
 
+/** Stroked bin — matches the rail's icon language (1.7 stroke, ~15px). */
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-[0.9rem] w-[0.9rem]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2" />
+    </svg>
+  );
+}
+
+/**
+ * One conversation in the history list.
+ *
+ * The row and its delete control are SIBLINGS, not nested — a button inside a
+ * button is invalid HTML and swallows the inner click. The bin is absolutely
+ * positioned over the row's right edge and revealed on hover (or keyboard focus,
+ * via group-focus-within). Below `lg` it stays visible: the mobile drawer has no
+ * hover, so a hover-only affordance would be unreachable there.
+ *
+ * Clicking the bin swaps the row for an inline confirm rather than opening a
+ * dialog — deleting a chat is irreversible, but it doesn't warrant a modal.
+ */
+function ChatRow({
+  session,
+  active,
+  onOpen,
+  onDelete,
+  canDelete,
+}: {
+  session: ChatSessionSummary;
+  active: boolean;
+  onOpen: () => void;
+  onDelete: () => void;
+  /** False while a turn is streaming — deleting the open chat mid-stream would
+   *  strand the in-flight response. */
+  canDelete: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const title = session.title || "New conversation";
+
+  if (confirming) {
+    return (
+      <div
+        className="flex items-center gap-1.5 rounded-xl bg-rose-50 px-3 py-2 text-caption"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setConfirming(false);
+        }}
+      >
+        <span className="flex-1 truncate font-medium text-rose-700">Delete?</span>
+        <button
+          type="button"
+          autoFocus
+          onClick={() => {
+            setConfirming(false);
+            onDelete();
+          }}
+          className="rounded-lg px-1.5 py-0.5 font-semibold text-rose-600 transition-colors hover:bg-rose-100"
+        >
+          Delete
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirming(false)}
+          className="rounded-lg px-1.5 py-0.5 font-medium text-muted-text transition-colors hover:bg-kapruka-card-muted"
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative">
+      <button
+        type="button"
+        onClick={onOpen}
+        title={title}
+        className={`flex w-full items-center rounded-xl py-2 pl-3 pr-9 text-caption transition-colors ${
+          active
+            ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
+            : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
+        }`}
+      >
+        <span className="flex-1 truncate text-left">{title}</span>
+      </button>
+      {canDelete && (
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          title="Delete conversation"
+          aria-label={`Delete conversation: ${title}`}
+          className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted-text transition-colors hover:bg-rose-50 hover:text-rose-600 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
+        >
+          <TrashIcon />
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface SidebarProps {
   onNewConversation: () => void;
   /** Collapse (hide) the sidebar. */
@@ -68,6 +176,10 @@ interface SidebarProps {
   activeChatId: string | null;
   /** Open a past conversation by id. */
   onOpenChat: (id: string) => void;
+  /** Permanently delete a past conversation by id. */
+  onDeleteChat: (id: string) => void;
+  /** True while a turn is streaming — hides the delete control. */
+  busy: boolean;
   /** Reopen the first-visit intro modal ("About this concierge"). */
   onShowAbout: () => void;
 }
@@ -79,6 +191,8 @@ export default function Sidebar({
   sessions,
   activeChatId,
   onOpenChat,
+  onDeleteChat,
+  busy,
   onShowAbout,
 }: SidebarProps) {
   const { enabled, user, displayName, signOut, isAdmin } = useAuth();
@@ -183,26 +297,16 @@ export default function Sidebar({
                       <span className="px-3 pb-1 text-overline uppercase text-ink-faint">
                         {group.label}
                       </span>
-                      {group.items.map((s) => {
-                        const active = s.id === activeChatId;
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={() => onOpenChat(s.id)}
-                            title={s.title ?? "New conversation"}
-                            className={`flex items-center rounded-xl px-3 py-2 text-caption transition-colors ${
-                              active
-                                ? "bg-kapruka-purple-soft font-semibold text-kapruka-purple"
-                                : "font-medium text-muted-text hover:bg-kapruka-card-muted hover:text-kapruka-purple active:bg-kapruka-purple-soft active:text-kapruka-purple"
-                            }`}
-                          >
-                            <span className="flex-1 truncate text-left">
-                              {s.title || "New conversation"}
-                            </span>
-                          </button>
-                        );
-                      })}
+                      {group.items.map((s) => (
+                        <ChatRow
+                          key={s.id}
+                          session={s}
+                          active={s.id === activeChatId}
+                          onOpen={() => onOpenChat(s.id)}
+                          onDelete={() => onDeleteChat(s.id)}
+                          canDelete={!busy || s.id !== activeChatId}
+                        />
+                      ))}
                     </div>
                   ))}
                 </div>

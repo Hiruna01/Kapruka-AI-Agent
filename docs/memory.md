@@ -134,7 +134,10 @@ further: RLS enabled with **no policies at all**, so the anon and authenticated 
 touch them — every access goes through a server route holding the service-role key.
 
 `chat_messages.id` *is* the client's message id, so syncing a whole conversation is an
-idempotent upsert — no sequence numbers, no dedupe logic. The `meta` jsonb carries the
+idempotent upsert — no sequence numbers, no dedupe logic. Deleting a conversation
+(`DELETE /api/chats/[id]`, the bin on a sidebar row) removes the session row and lets the
+`on delete cascade` take its messages; ownership is checked server-side against the
+verified token, so another user's id simply 404s. The `meta` jsonb carries the
 tool results, recall chips, prose split index and pay-link data, so a restored conversation
 re-renders its carousels and cards rather than degrading to plain text.
 

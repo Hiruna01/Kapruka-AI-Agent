@@ -111,6 +111,34 @@ export async function loadConversation(
   }));
 }
 
+/**
+ * Permanently delete one conversation — but only if it belongs to `userId`.
+ * `chat_messages.session_id` is `on delete cascade`, so removing the session row
+ * takes its messages with it; no second statement, nothing orphaned.
+ *
+ * Returns false when the session is missing or not theirs (so the route can 404
+ * instead of reporting a delete that never happened). The `select()` is what
+ * makes that distinction possible — a filtered delete that matches nothing is
+ * not an error, it just affects zero rows.
+ */
+export async function deleteConversation(
+  userId: string,
+  sessionId: string,
+): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  const supabase = getSupabaseServiceClient();
+
+  const { data, error } = await supabase
+    .from("chat_sessions")
+    .delete()
+    .eq("id", sessionId)
+    .eq("user_id", userId)
+    .select("id");
+  if (error) throw error;
+
+  return (data?.length ?? 0) > 0;
+}
+
 /** List a user's recent conversations (for the future "previous chats" sidebar). */
 export async function listConversations(
   userId: string,
